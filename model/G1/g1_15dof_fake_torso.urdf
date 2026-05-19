@@ -471,9 +471,9 @@
 
   <link name="torso_link">
     <inertial>
-      <origin xyz="0.046665935 0.003256103 0.192284379" rpy="0 0 0"/>
+      <origin xyz="0.046665935 0 0.192284379" rpy="0 0 0"/>
       <mass value="16.571742"/>
-      <inertia ixx="0.378953573" ixy="-0.007043953" ixz="0.051859953" iyy="0.331188036" iyz="-0.001394805" izz="0.356403419"/>
+      <inertia ixx="0.378953573" ixy="0" ixz="0" iyy="0.356403419" iyz="0" izz="0.331188036"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0"/>

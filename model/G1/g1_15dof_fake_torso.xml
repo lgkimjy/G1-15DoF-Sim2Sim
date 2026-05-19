@@ -120,7 +120,7 @@
         <!-- <joint name="torso_tx_joint" type="slide" axis="1 0 0" limited="false"/>
         <joint name="torso_ty_joint" type="slide" axis="0 1 0" limited="false"/>
         <joint name="torso_tz_joint" type="slide" axis="0 0 1" limited="false"/> -->
-        <inertial pos="0.046665935 0.003256103 0.192284379" mass="16.571742" fullinertia="0.378953573 0.331188036 0.356403419 -0.007043953 0.051859953 -0.001394805"/>
+        <inertial pos="0.046665935 0 0.192284379" mass="16.571742" fullinertia="0.378953573 0.356403419 0.331188036 0 0 0"/>
         <geom type="mesh" contype="0" conaffinity="0" group="1" density="0" rgba="0.7 0.7 0.7 1" mesh="torso_link_rev_1_0"/>
         <geom type="mesh" rgba="0.7 0.7 0.7 1" mesh="torso_link_rev_1_0"/>
         <site name="imu_in_torso" size="0.01" pos="0 0 0.16"/>
