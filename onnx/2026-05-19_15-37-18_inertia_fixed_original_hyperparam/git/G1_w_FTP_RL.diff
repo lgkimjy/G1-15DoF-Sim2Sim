@@ -1,0 +1,303 @@
+--- git commit ---
+4d3af6ae5da4566fe022484136a0a8ee9627c18f
+
+
+--- git status ---
+On branch master
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.urdf
+	modified:   source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.xml
+
+no changes added to commit (use "git add" and/or "git commit -a") 
+
+
+--- git diff ---
+diff --git a/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.urdf b/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.urdf
+index aa011f0..b44d1ef 100644
+--- a/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.urdf
++++ b/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.urdf
+@@ -1,4 +1,4 @@
+-<robot name="g1_12dof_cylinder_torso">
++<robot name="g1_12dof_cylinder_torso">
+   <mujoco>
+     <compiler meshdir="meshes" discardvisual="false"/>
+   </mujoco>
+@@ -439,124 +439,124 @@
+     <limit lower="-0.2618" upper="0.2618" effort="50" velocity="37"/>
+   </joint>
+ 
+-
+-  <!-- Reduced torso -->
+-  <link name="torso_roll_link">
+-    <inertial>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <mass value="0.001"/>
+-      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
+-    </inertial>
+-    <visual>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <geometry>
+-        <sphere radius="0.001"/>
+-      </geometry>
+-      <material name="white">
+-        <color rgba="0.7 0.7 0.7 0.0"/>
+-      </material>
+-    </visual>
+-  </link>
+-  <joint name="torso_roll_joint" type="continuous">
+-    <origin xyz="0 0 0" rpy="0 0 0"/>
+-    <parent link="pelvis"/>
+-    <child link="torso_roll_link"/>
+-    <axis xyz="1 0 0"/>
+-  </joint>
+-
+-  <link name="torso_pitch_link">
+-    <inertial>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <mass value="0.001"/>
+-      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
+-    </inertial>
+-    <visual>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <geometry>
+-        <sphere radius="0.001"/>
+-      </geometry>
+-      <material name="white">
+-        <color rgba="0.7 0.7 0.7 0.0"/>
+-      </material>
+-    </visual>
+-  </link>
+-  <joint name="torso_pitch_joint" type="continuous">
+-    <origin xyz="0 0 0" rpy="0 0 0"/>
+-    <parent link="torso_roll_link"/>
+-    <child link="torso_pitch_link"/>
+-    <axis xyz="0 1 0"/>
+-  </joint>
+-
+-  <link name="torso_link">
+-    <inertial>
+-      <origin xyz="0.046665935 0.003256103 0.192284379" rpy="0 0 0"/>
+-      <mass value="16.571742"/>
+-      <inertia ixx="0.378953573" ixy="-0.007043953" ixz="0.051859953" iyy="0.331188036" iyz="-0.001394805" izz="0.356403419"/>
+-    </inertial>
+-    <visual>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <geometry>
+-        <mesh filename="meshes/torso_link_rev_1_0.STL"/>
+-      </geometry>
+-      <material name="white">
+-        <color rgba="0.7 0.7 0.7 1"/>
+-      </material>
+-    </visual>
+-    <collision>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <geometry>
+-        <mesh filename="meshes/torso_link_rev_1_0.STL"/>
+-      </geometry>
+-    </collision>
+-  </link>
+-  <joint name="torso_yaw_joint" type="continuous">
+-    <origin xyz="0 0 0" rpy="0 0 0"/>
+-    <parent link="torso_pitch_link"/>
+-    <child link="torso_link"/>
+-    <axis xyz="0 0 1"/>
+-  </joint>
+-
+-  <link name="imu_in_torso">
+-    <inertial>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <mass value="0.001"/>
+-      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
+-    </inertial>
+-    <visual>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <geometry>
+-        <sphere radius="0.001"/>
+-      </geometry>
+-      <material name="white">
+-        <color rgba="0.7 0.7 0.7 0.0"/>
+-      </material>
+-    </visual>
+-  </link>
+-  <joint name="imu_in_torso_joint" type="fixed">
+-    <origin xyz="0 0 0.16" rpy="0 0 0"/>
+-    <parent link="torso_link"/>
+-    <child link="imu_in_torso"/>
+-  </joint>
+-
+-  <link name="imu_in_pelvis">
+-    <inertial>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <mass value="0.001"/>
+-      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
+-    </inertial>
+-    <visual>
+-      <origin xyz="0 0 0" rpy="0 0 0"/>
+-      <geometry>
+-        <sphere radius="0.001"/>
+-      </geometry>
+-      <material name="white">
+-        <color rgba="0.7 0.7 0.7 0.0"/>
+-      </material>
+-    </visual>
+-  </link>
+-  <joint name="imu_in_pelvis_joint" type="fixed">
+-    <origin xyz="0.04525 0 -0.08339" rpy="0 0 0"/>
+-    <parent link="pelvis"/>
+-    <child link="imu_in_pelvis"/>
+-  </joint>
+-</robot>
++
++  <!-- Reduced torso -->
++  <link name="torso_roll_link">
++    <inertial>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <mass value="0.001"/>
++      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
++    </inertial>
++    <visual>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <geometry>
++        <sphere radius="0.001"/>
++      </geometry>
++      <material name="white">
++        <color rgba="0.7 0.7 0.7 0.0"/>
++      </material>
++    </visual>
++  </link>
++  <joint name="torso_roll_joint" type="continuous">
++    <origin xyz="0 0 0" rpy="0 0 0"/>
++    <parent link="pelvis"/>
++    <child link="torso_roll_link"/>
++    <axis xyz="1 0 0"/>
++  </joint>
++
++  <link name="torso_pitch_link">
++    <inertial>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <mass value="0.001"/>
++      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
++    </inertial>
++    <visual>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <geometry>
++        <sphere radius="0.001"/>
++      </geometry>
++      <material name="white">
++        <color rgba="0.7 0.7 0.7 0.0"/>
++      </material>
++    </visual>
++  </link>
++  <joint name="torso_pitch_joint" type="continuous">
++    <origin xyz="0 0 0" rpy="0 0 0"/>
++    <parent link="torso_roll_link"/>
++    <child link="torso_pitch_link"/>
++    <axis xyz="0 1 0"/>
++  </joint>
++
++  <link name="torso_link">
++    <inertial>
++      <origin xyz="0.046665935 0 0.192284379" rpy="0 0 0"/>
++      <mass value="16.571742"/>
++      <inertia ixx="0.378953573" ixy="0" ixz="0" iyy="0.356403419" iyz="0" izz="0.331188036"/>
++    </inertial>
++    <visual>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <geometry>
++        <mesh filename="meshes/torso_link_rev_1_0.STL"/>
++      </geometry>
++      <material name="white">
++        <color rgba="0.7 0.7 0.7 1"/>
++      </material>
++    </visual>
++    <collision>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <geometry>
++        <mesh filename="meshes/torso_link_rev_1_0.STL"/>
++      </geometry>
++    </collision>
++  </link>
++  <joint name="torso_yaw_joint" type="continuous">
++    <origin xyz="0 0 0" rpy="0 0 0"/>
++    <parent link="torso_pitch_link"/>
++    <child link="torso_link"/>
++    <axis xyz="0 0 1"/>
++  </joint>
++
++  <link name="imu_in_torso">
++    <inertial>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <mass value="0.001"/>
++      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
++    </inertial>
++    <visual>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <geometry>
++        <sphere radius="0.001"/>
++      </geometry>
++      <material name="white">
++        <color rgba="0.7 0.7 0.7 0.0"/>
++      </material>
++    </visual>
++  </link>
++  <joint name="imu_in_torso_joint" type="fixed">
++    <origin xyz="0 0 0.16" rpy="0 0 0"/>
++    <parent link="torso_link"/>
++    <child link="imu_in_torso"/>
++  </joint>
++
++  <link name="imu_in_pelvis">
++    <inertial>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <mass value="0.001"/>
++      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
++    </inertial>
++    <visual>
++      <origin xyz="0 0 0" rpy="0 0 0"/>
++      <geometry>
++        <sphere radius="0.001"/>
++      </geometry>
++      <material name="white">
++        <color rgba="0.7 0.7 0.7 0.0"/>
++      </material>
++    </visual>
++  </link>
++  <joint name="imu_in_pelvis_joint" type="fixed">
++    <origin xyz="0.04525 0 -0.08339" rpy="0 0 0"/>
++    <parent link="pelvis"/>
++    <child link="imu_in_pelvis"/>
++  </joint>
++</robot>
+diff --git a/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.xml b/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.xml
+index 7157ad9..2a2f1b8 100644
+--- a/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.xml
++++ b/source/G1_w_FTP_RL/G1_w_FTP_RL/assets/robots/g1/g1_15dof_fake_torso.xml
+@@ -3,7 +3,7 @@
+ 
+   <statistic meansize="0.144785" extent="1.23314" center="0.025392 2.0634e-05 -0.245975"/>
+   <default>
+-    <joint damping="0.001" armature="0.01" frictionloss="0.1"/>
++    <joint armature="0.03"/>
+   </default>
+ 
+   <asset>
+@@ -114,13 +114,13 @@
+       </body>
+ 
+       <body name="torso_cylinder_link" pos="0 0 0">
+-        <joint name="torso_roll_joint" axis="1 0 0" limited="false"/>
+-        <joint name="torso_pitch_joint" axis="0 1 0" limited="false"/>
+-        <joint name="torso_yaw_joint" axis="0 0 1" limited="false"/>
++        <joint name="torso_roll_joint" axis="1 0 0" limited="false" armature="0.001"/>
++        <joint name="torso_pitch_joint" axis="0 1 0" limited="false" armature="0.001"/>
++        <joint name="torso_yaw_joint" axis="0 0 1" limited="false" armature="0.001"/>
+         <!-- <joint name="torso_tx_joint" type="slide" axis="1 0 0" limited="false"/>
+         <joint name="torso_ty_joint" type="slide" axis="0 1 0" limited="false"/>
+         <joint name="torso_tz_joint" type="slide" axis="0 0 1" limited="false"/> -->
+-        <inertial pos="0.046665935 0.003256103 0.192284379" mass="16.571742" fullinertia="0.378953573 0.331188036 0.356403419 -0.007043953 0.051859953 -0.001394805"/>
++        <inertial pos="0.046665935 0 0.192284379" mass="16.571742" fullinertia="0.378953573 0.356403419 0.331188036 0 0 0"/>
+         <geom type="mesh" contype="0" conaffinity="0" group="1" density="0" rgba="0.7 0.7 0.7 1" mesh="torso_link_rev_1_0"/>
+         <geom type="mesh" rgba="0.7 0.7 0.7 1" mesh="torso_link_rev_1_0"/>
+         <site name="imu_in_torso" size="0.01" pos="0 0 0.16"/>
