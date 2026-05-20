@@ -372,7 +372,7 @@ class Simulate {
     {mjITEM_SLIDERNUM,  "lin_vel_d,z",     1, &this->lin_vel_d[2], "-0.5 0.5"},
     {mjITEM_SLIDERNUM,  "ang_vel_d,r",     2, &this->ang_vel_d[0], "-0.3 0.3"},
     {mjITEM_SLIDERNUM,  "ang_vel_d,p",     2, &this->ang_vel_d[1], "-0.3 0.3"},
-    {mjITEM_SLIDERNUM,  "ang_vel_d,y",     2, &this->ang_vel_d[2], "-0.3 0.3"},
+    {mjITEM_SLIDERNUM,  "ang_vel_d,y",     2, &this->ang_vel_d[2], "-1.5 1.5"},
     {mjITEM_SEPARATOR,  "Gait Selection",  1},
     {mjITEM_SELECT,     "",                2, &this->gait_type,
      "Stand\nLineWalk (SSP)\nPointWalk (SSP)\nLineWalk (DSP)\nPointWalk (DSP)\nJumping\nLeaping\nSliding"},

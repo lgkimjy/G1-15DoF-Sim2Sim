@@ -29,6 +29,7 @@ find_package(Threads REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(HDF5 REQUIRED COMPONENTS C HL CXX)
 find_package(yaml-cpp CONFIG REQUIRED)
+find_package(pinocchio CONFIG REQUIRED)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/AddInterfaceSimulate.cmake")
 
 include(cmake/OnnxRuntime.cmake)
@@ -41,6 +42,7 @@ file(GLOB FSM_SOURCES CONFIGURE_DEPENDS
 add_executable(G1_Sim2Sim
   src/main.cpp
   src/MJSimulationBridge.cpp
+  include/KinDyn/RobotModel.cpp
   include/StateMachine/StateMachineCtrl.cpp
   include/Interface/MuJoCo/SimulationInterface.cpp
   include/Controller/OnnxParser/OnnxPolicy.cpp
@@ -57,6 +59,7 @@ target_include_directories(G1_Sim2Sim PRIVATE
 target_link_libraries(G1_Sim2Sim PRIVATE
   Eigen3::Eigen
   yaml-cpp::yaml-cpp
+  pinocchio::pinocchio
   mujoco_template_simulate
   onnxruntime::onnxruntime 
   mujoco::mujoco

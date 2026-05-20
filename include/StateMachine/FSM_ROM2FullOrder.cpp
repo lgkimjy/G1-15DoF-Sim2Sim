@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
@@ -11,6 +12,7 @@
 
 namespace {
 constexpr int kPolicyActionDim = static_cast<int>(g1_reduced_order::num_act_joint);
+constexpr int kUpperBodyFirstJointIndex = 12;
 constexpr std::array<int, 12> kLegPolicySlots = {0, 1, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14};
 constexpr std::array<int, 12> kLegJointIndices = {0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11};
 constexpr std::array<int, 3> kTorsoOrientationSlots = {2, 5, 8};
@@ -212,6 +214,9 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     last_dq_total_ = Eigen::VectorXd::Zero(kIkDof);
     ik_joint_target_ = Eigen::VectorXd::Zero(kIkDof);
 
+    initializeKinDynModel();
+    updateModel();
+
     robot_data_->ctrl.jpos_d = default_jpos_;
     robot_data_->ctrl.jvel_d.setZero();
     robot_data_->ctrl.torq_d.setZero();
@@ -386,6 +391,40 @@ void FSM_ROM2FullOrderState<T>::applyPolicyAction(const Eigen::VectorXd& action)
 }
 
 template <typename T>
+bool FSM_ROM2FullOrderState<T>::initializeKinDynModel()
+{
+    kin_dyn_ready_ = false;
+    try {
+        const std::string urdf_path =
+            std::string(CMAKE_SOURCE_DIR) + "/" + std::string(g1::model_urdf);
+        robot_model_ = std::make_unique<RobotModel<T>>(urdf_path);
+
+        const pinocchio::Model& model = robot_model_->getModel();
+        if (model.nq != robot_data_->fbk.qpos.size() || model.nv != robot_data_->fbk.qvel.size()) {
+            std::cerr << "[ FSM_ROM2FullOrderState ] Pinocchio model size mismatch: nq/nv="
+                      << model.nq << "/" << model.nv
+                      << ", RobotData qpos/qvel="
+                      << robot_data_->fbk.qpos.size() << "/" << robot_data_->fbk.qvel.size()
+                      << std::endl;
+            robot_model_.reset();
+            return false;
+        }
+
+        kin_dyn_ready_ = robot_model_->initializeUpperBodyKinDyn("waist_yaw_joint", "torso_link");
+        if (!kin_dyn_ready_) {
+            robot_model_.reset();
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "[ FSM_ROM2FullOrderState ] Failed to initialize Pinocchio RobotModel: "
+                  << e.what() << std::endl;
+        robot_model_.reset();
+        kin_dyn_ready_ = false;
+    }
+
+    return kin_dyn_ready_;
+}
+
+template <typename T>
 bool FSM_ROM2FullOrderState<T>::initializeReferenceModel()
 {
     if (ref_data_) {
@@ -543,8 +582,16 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         q_default_ik(i) = default_jpos_(joint);
     }
 
-    const Eigen::Vector3d pos_err = upper_body_com_gain_ * (robot_data_->ctrl.upper_body_com_ref - robot_data_->fbk.upper_body_com);
+    Eigen::Vector3d lpf_upper_body_com_ref;
+    static Eigen::Vector3d prev_lpf_upper_body_com_ref;
+    // lpf_upper_body_com_ref = LowPassFilter(robot_data_->ctrl.upper_body_com_ref, prev_lpf_upper_body_com_ref, 0.01);
+    lpf_upper_body_com_ref = LowPassFilter(robot_data_->ctrl.upper_body_com_ref, prev_lpf_upper_body_com_ref, 1);
+    const Eigen::Vector3d pos_err = upper_body_com_gain_ * (lpf_upper_body_com_ref - robot_data_->fbk.upper_body_com);
     const Eigen::Vector3d ori_err = upper_body_orientation_gain_ * orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
+    prev_lpf_upper_body_com_ref = lpf_upper_body_com_ref;
+
+    // const Eigen::Vector3d pos_err = upper_body_com_gain_ * (robot_data_->ctrl.upper_body_com_ref - robot_data_->fbk.upper_body_com);
+    // const Eigen::Vector3d ori_err = upper_body_orientation_gain_ * orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
     last_pos_err_ = pos_err;
     last_ori_err_ = ori_err;
 
@@ -703,6 +750,10 @@ void FSM_ROM2FullOrderState<T>::updateCommand()
     robot_data_->ctrl.torq_d =
         robot_data_->param.Kp.asDiagonal() * (robot_data_->ctrl.jpos_d - robot_data_->fbk.jpos)
         - robot_data_->param.Kd.asDiagonal() * robot_data_->fbk.jvel;
+
+    for (int i = kUpperBodyFirstJointIndex; i < robot_data_->ctrl.torq_d.size(); ++i) {
+        robot_data_->ctrl.torq_d(i) += robot_data_->fbk.gravity_torq(i);
+    }
     ++loop_count_;
 }
 
@@ -725,6 +776,35 @@ void FSM_ROM2FullOrderState<T>::setVisualizer(mujoco::TrajVizUtil* visualizer)
 template <typename T>
 void FSM_ROM2FullOrderState<T>::updateModel()
 {
+    robot_data_->fbk.upper_body_com_valid = false;
+    robot_data_->fbk.upper_body_ori_valid = false;
+    robot_data_->fbk.upper_body_com_jac.setZero();
+    robot_data_->fbk.upper_body_ori_jac.setZero();
+    robot_data_->fbk.upper_body_com_vel.setZero();
+    robot_data_->fbk.gravity_torq.setZero();
+
+    if (!kin_dyn_ready_ || !robot_model_) {
+        return;
+    }
+
+    if (!robot_model_->computeUpperBodyKinDyn(robot_data_->fbk.qpos, robot_data_->fbk.qvel)) {
+        return;
+    }
+
+    robot_data_->fbk.p_CoM = robot_model_->p_CoM_;
+    robot_data_->fbk.pdot_CoM = robot_model_->pdot_CoM_;
+    robot_data_->fbk.upper_body_com = robot_model_->upper_body_com_;
+    robot_data_->fbk.upper_body_com_vel = robot_model_->upper_body_com_vel_;
+    robot_data_->fbk.upper_body_quat = robot_model_->upper_body_quat_.template cast<double>();
+
+    for (int i = 0; i < num_act_joint; ++i) {
+        robot_data_->fbk.upper_body_com_jac.col(i) = robot_model_->J_upper_body_com_.col(i + 6);
+        robot_data_->fbk.upper_body_ori_jac.col(i) = robot_model_->J_upper_body_ori_.col(i + 6);
+        robot_data_->fbk.gravity_torq(i) = robot_model_->gravity_torq_(i + 6);
+    }
+
+    robot_data_->fbk.upper_body_com_valid = true;
+    robot_data_->fbk.upper_body_ori_valid = true;
 }
 
 template <typename T>

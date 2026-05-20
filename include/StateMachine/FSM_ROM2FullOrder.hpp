@@ -3,6 +3,7 @@
 
 #include <array>
 #include <deque>
+#include <memory>
 #include <string>
 
 #include <mujoco/mujoco.h>
@@ -12,6 +13,7 @@
 #include "RobotStates.hpp"
 
 #include "Interface/MuJoCo/traj_viz_util.hpp"
+#include "KinDyn/RobotModel.hpp"
 
 #include "Controller/OnnxParser/OnnxPolicy.hpp"
 
@@ -79,6 +81,9 @@ private:
     int ref_torso_body_id_ = -1;
     std::array<int, g1_reduced_order::num_act_joint> ref_action_qpos_addr_{};
 
+    std::unique_ptr<RobotModel<T>> robot_model_;
+    bool kin_dyn_ready_ = false;
+
     Eigen::VectorXd makeObservation() const;
     void updateObservation();
     void updateAction();
@@ -86,6 +91,7 @@ private:
     void applyUpperBodyNullspaceIk(const Eigen::VectorXd& action);
     void updateAppliedActionObservation(const Eigen::VectorXd& action);
     std::string resolvePolicyPath(const std::string& raw_path, const std::string& config_file) const;
+    bool initializeKinDynModel();
     bool initializeReferenceModel();
     bool updateReferenceFromAction(const Eigen::VectorXd& action);
     void maybePrintDebug() const;

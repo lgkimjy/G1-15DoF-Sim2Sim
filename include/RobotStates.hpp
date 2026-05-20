@@ -28,6 +28,7 @@ struct RobotFeedback {
     // Joint States
     Eigen::VectorXd     jpos;
     Eigen::VectorXd     jvel;
+    Eigen::VectorXd     gravity_torq;
 
     // Full-body upper-body quantities used by ROM-to-full IK.
     Eigen::Vector3d     upper_body_com = Eigen::Vector3d::Zero();
@@ -43,6 +44,7 @@ struct RobotFeedback {
           qvel(Eigen::VectorXd::Zero(nv)),
           jpos(Eigen::VectorXd::Zero(g1::num_act_joint)),
           jvel(Eigen::VectorXd::Zero(g1::num_act_joint)),
+          gravity_torq(Eigen::VectorXd::Zero(g1::num_act_joint)),
           upper_body_com_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
           upper_body_ori_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)) {}
 };

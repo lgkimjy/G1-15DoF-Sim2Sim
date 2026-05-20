@@ -116,11 +116,17 @@ private:
         addToBuffer("fbk/omega_B", entry.state.fbk.omega_B);
         addToBuffer("fbk/p_CoM", entry.state.fbk.p_CoM);
         addToBuffer("fbk/pdot_CoM", entry.state.fbk.pdot_CoM);
+        addToBuffer("fbk/upper_body_com", entry.state.fbk.upper_body_com);
+        addToBuffer("fbk/upper_body_com_vel", entry.state.fbk.upper_body_com_vel);
+        addToBuffer("fbk/upper_body_quat", entry.state.fbk.upper_body_quat.coeffs());
         addToBuffer("fbk/jpos", entry.state.fbk.jpos);
         addToBuffer("fbk/jvel", entry.state.fbk.jvel);
+        addToBuffer("fbk/gravity_torq", entry.state.fbk.gravity_torq);
 
         addToBuffer("ctrl/lin_vel_d", entry.state.ctrl.lin_vel_d);
         addToBuffer("ctrl/ang_vel_d", entry.state.ctrl.ang_vel_d);
+        addToBuffer("ctrl/upper_body_com_ref", entry.state.ctrl.upper_body_com_ref);
+        addToBuffer("ctrl/upper_body_quat_ref", entry.state.ctrl.upper_body_quat_ref.coeffs());
         addToBuffer("ctrl/jpos_d", entry.state.ctrl.jpos_d);
         addToBuffer("ctrl/jvel_d", entry.state.ctrl.jvel_d);
         addToBuffer("ctrl/torq_d", entry.state.ctrl.torq_d);

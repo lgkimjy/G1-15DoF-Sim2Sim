@@ -45,3 +45,4 @@ __pycache__/
 .DS_Store
 build/*
 include/3rd-parties/*
+logs/*
