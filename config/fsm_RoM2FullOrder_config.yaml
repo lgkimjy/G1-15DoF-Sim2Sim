@@ -6,7 +6,7 @@ notes:
     tracked by full-body upper-body IK.
 
 policy:
-  path: "../onnx/2026-05-12_10-42-26_rsl_rl_upright_torso/exported/policy.onnx"
+  path: "../onnx/2026-05-19_15-29-21_pd_tuned_and_inertia_fixed/exported/policy.onnx"
   input_name: "obs"
   output_name: "actions"
   action_scale: 0.25
@@ -27,6 +27,7 @@ upper_body_ik:
   com_gain: 10.0
   orientation_gain: 3.0
   posture_gain: 2.0
+  com_ref_lpf_alpha: 0.1
   damping: 1.0e-4
   max_delta_norm: 0.010
   min_base_height: 0.70
@@ -45,8 +46,8 @@ Kp: [
   100.0, 100.0, 100.0, 200.0, 20.0, 20.0,
   100.0, 100.0, 100.0, 200.0, 20.0, 20.0,
   30.0, 30.0, 30.0,
-  50.0, 50.0, 30.0, 50.0, 10.0, 10.0, 10.0,
-  50.0, 50.0, 30.0, 50.0, 10.0, 10.0, 10.0
+  10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0,
+  10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0
 ]
 
 Kd: [
@@ -70,6 +71,6 @@ default_jpos: [
   -0.1, 0.0, 0.0, 0.3, -0.2, 0.0,
   -0.1, 0.0, 0.0, 0.3, -0.2, 0.0,
   0.0, 0.0, 0.0,
-  0.25, 1.57, 0.0, 0.0, 0.0, 0.0, 0.0,
-  0.25, -1.57, 0.0, 0.0, 0.0, 0.0, 0.0
+  0.25, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0,
+  0.25, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0
 ]

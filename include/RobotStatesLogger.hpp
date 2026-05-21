@@ -126,6 +126,8 @@ private:
         addToBuffer("ctrl/lin_vel_d", entry.state.ctrl.lin_vel_d);
         addToBuffer("ctrl/ang_vel_d", entry.state.ctrl.ang_vel_d);
         addToBuffer("ctrl/upper_body_com_ref", entry.state.ctrl.upper_body_com_ref);
+        addToBuffer("ctrl/upper_body_com_ref_filtered", entry.state.ctrl.upper_body_com_ref_filtered);
+        addToBuffer("ctrl/upper_body_com_ref_lpf_alpha", entry.state.ctrl.upper_body_com_ref_lpf_alpha);
         addToBuffer("ctrl/upper_body_quat_ref", entry.state.ctrl.upper_body_quat_ref.coeffs());
         addToBuffer("ctrl/jpos_d", entry.state.ctrl.jpos_d);
         addToBuffer("ctrl/jvel_d", entry.state.ctrl.jvel_d);

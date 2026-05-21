@@ -1,4 +1,5 @@
 #include "FSM_ROM2FullOrder.hpp"
+#include "Utils/MathUtil.h"
 
 #include <algorithm>
 #include <array>
@@ -39,34 +40,34 @@ constexpr std::array<int, kPolicyActionDim> kReferenceActionFullJointIndex = {
     3, 9,
     4, 10,
     5, 11};
-constexpr std::array<int, 11> kIkJointIndices = {
+constexpr std::array<int, 17> kIkJointIndices = {
     12, 13, 14,      // waist yaw/roll/pitch
-    15, 16, 17, 18,  // left shoulder pitch/roll/yaw + elbow
-    22, 23, 24, 25   // right shoulder pitch/roll/yaw + elbow
+    15, 16, 17, 18, 19, 20, 21,  // left shoulder pitch/roll/yaw + elbow
+    22, 23, 24, 25, 26, 27, 28   // right shoulder pitch/roll/yaw + elbow
 };
 constexpr int kIkDof = static_cast<int>(kIkJointIndices.size());
 const Eigen::Vector3d kFallbackTorsoComLocal(0.046665935, 0.003256103, 0.192284379);
 const Eigen::Vector3d kVirtualTorsoOrientationLimit(0.52, 0.52, 2.618);
 constexpr std::array<double, kIkDof> kIkJointLower = {
     -2.618, -0.52, -0.52,
-    -0.75, -0.75, -1.00, -0.60,
-    -0.75, -0.75, -1.00, -0.60};
+    -0.75, -0.75, -1.00, -0.60, -1.0, -1.0, -1.0,
+    -0.75, -0.75, -1.00, -0.60, -1.0, -1.0, -1.0};
 constexpr std::array<double, kIkDof> kIkJointUpper = {
     2.618, 0.52, 0.52,
-    1.20, 0.80, 1.00, 1.20,
-    1.20, 0.75, 1.00, 1.20};
+    1.20, 0.80, 1.00, 1.20, 1.0, 1.0, 1.0,
+    1.20, 0.75, 1.00, 1.20, 1.0, 1.0, 1.0};
 constexpr std::array<double, kIkDof> kIkJointMobility = {
     1.00, 1.00, 1.00,
-    0.45, 0.35, 0.20, 0.15,
-    0.45, 0.35, 0.20, 0.15};
+    1.00, 1.00, 1.0, 1.0, 1.0, 1.0, 1.0,
+    1.00, 1.00, 1.0, 1.0, 1.0, 1.0, 1.0};
 constexpr std::array<double, kIkDof> kIkJointMaxStep = {
     0.006, 0.006, 0.006,
-    0.006, 0.006, 0.005, 0.004,
-    0.006, 0.006, 0.005, 0.004};
+    0.006, 0.006, 0.005, 0.004, 0.004, 0.004, 0.004,
+    0.006, 0.006, 0.005, 0.004, 0.004, 0.004, 0.004};
 constexpr std::array<double, kIkDof> kIkJointMaxTargetError = {
     0.08, 0.08, 0.15,
-    0.12, 0.12, 0.10, 0.10,
-    0.12, 0.12, 0.10, 0.10};
+    0.12, 0.12, 0.10, 0.10, 0.10, 0.10, 0.10,
+    0.12, 0.12, 0.10, 0.10, 0.10, 0.10, 0.10};
 
 template <typename Derived>
 bool allFinite(const Eigen::MatrixBase<Derived>& value)
@@ -209,6 +210,8 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     last_virtual_torso_rpy_.setZero();
     last_pos_err_.setZero();
     last_ori_err_.setZero();
+    upper_body_com_ref_filtered_.setZero();
+    upper_body_com_ref_filter_initialized_ = false;
     last_dq_primary_ = Eigen::VectorXd::Zero(kIkDof);
     last_dq_secondary_ = Eigen::VectorXd::Zero(kIkDof);
     last_dq_total_ = Eigen::VectorXd::Zero(kIkDof);
@@ -221,6 +224,11 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     robot_data_->ctrl.jvel_d.setZero();
     robot_data_->ctrl.torq_d.setZero();
     robot_data_->ctrl.upper_body_com_ref = robot_data_->fbk.upper_body_com;
+    upper_body_com_ref_filtered_ = robot_data_->ctrl.upper_body_com_ref;
+    upper_body_com_ref_filter_initialized_ =
+        robot_data_->fbk.upper_body_com_valid && allFinite(upper_body_com_ref_filtered_);
+    robot_data_->ctrl.upper_body_com_ref_filtered = upper_body_com_ref_filtered_;
+    robot_data_->ctrl.upper_body_com_ref_lpf_alpha = upper_body_com_ref_lpf_alpha_;
     robot_data_->ctrl.upper_body_quat_ref = robot_data_->fbk.upper_body_quat;
     for (int i = 0; i < kIkDof; ++i) {
         const int joint = kIkJointIndices[static_cast<size_t>(i)];
@@ -554,6 +562,10 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         !robot_data_->fbk.upper_body_com_valid ||
         !robot_data_->fbk.upper_body_ori_valid) {
         robot_data_->ctrl.upper_body_com_ref = robot_data_->fbk.upper_body_com;
+        upper_body_com_ref_filtered_ = robot_data_->ctrl.upper_body_com_ref;
+        upper_body_com_ref_filter_initialized_ = allFinite(upper_body_com_ref_filtered_);
+        robot_data_->ctrl.upper_body_com_ref_filtered = upper_body_com_ref_filtered_;
+        robot_data_->ctrl.upper_body_com_ref_lpf_alpha = upper_body_com_ref_lpf_alpha_;
         robot_data_->ctrl.upper_body_quat_ref = robot_data_->fbk.upper_body_quat;
         return;
     }
@@ -582,16 +594,20 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         q_default_ik(i) = default_jpos_(joint);
     }
 
-    Eigen::Vector3d lpf_upper_body_com_ref;
-    static Eigen::Vector3d prev_lpf_upper_body_com_ref;
-    // lpf_upper_body_com_ref = LowPassFilter(robot_data_->ctrl.upper_body_com_ref, prev_lpf_upper_body_com_ref, 0.01);
-    lpf_upper_body_com_ref = LowPassFilter(robot_data_->ctrl.upper_body_com_ref, prev_lpf_upper_body_com_ref, 1);
-    const Eigen::Vector3d pos_err = upper_body_com_gain_ * (lpf_upper_body_com_ref - robot_data_->fbk.upper_body_com);
-    const Eigen::Vector3d ori_err = upper_body_orientation_gain_ * orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
-    prev_lpf_upper_body_com_ref = lpf_upper_body_com_ref;
+    if (!upper_body_com_ref_filter_initialized_ || !allFinite(upper_body_com_ref_filtered_)) {
+        upper_body_com_ref_filtered_ = robot_data_->ctrl.upper_body_com_ref;
+        upper_body_com_ref_filter_initialized_ = true;
+    } else {
+        upper_body_com_ref_filtered_ = LowPassFilter(
+            robot_data_->ctrl.upper_body_com_ref,
+            upper_body_com_ref_filtered_,
+            upper_body_com_ref_lpf_alpha_);
+    }
+    robot_data_->ctrl.upper_body_com_ref_filtered = upper_body_com_ref_filtered_;
+    robot_data_->ctrl.upper_body_com_ref_lpf_alpha = upper_body_com_ref_lpf_alpha_;
 
-    // const Eigen::Vector3d pos_err = upper_body_com_gain_ * (robot_data_->ctrl.upper_body_com_ref - robot_data_->fbk.upper_body_com);
-    // const Eigen::Vector3d ori_err = upper_body_orientation_gain_ * orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
+    const Eigen::Vector3d pos_err = upper_body_com_gain_ * (upper_body_com_ref_filtered_ - robot_data_->fbk.upper_body_com);
+    const Eigen::Vector3d ori_err = upper_body_orientation_gain_ * orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
     last_pos_err_ = pos_err;
     last_ori_err_ = ori_err;
 
@@ -685,6 +701,7 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
     const double stability_scale = std::clamp(height_scale * tilt_scale * action_scale, 0.0, 1.0);
     const Eigen::VectorXd dq_return = limitNorm(q_default_ik - q_ik, upper_body_max_delta_norm_);
     // const Eigen::VectorXd dq = stability_scale * dq_limited + (1.0 - stability_scale) * dq_return;
+    // const Eigen::VectorXd dq = stability_scale * (dq_primary + dq_secondary) + (1.0 - stability_scale) * dq_return;
     // const Eigen::VectorXd dq = dq_limited;
     const Eigen::VectorXd dq = dq_primary + dq_secondary;
 
@@ -824,10 +841,19 @@ void FSM_ROM2FullOrderState<T>::updateVisualization()
         robot_data_->ctrl.upper_body_com_ref,
         0.025, {1.0f, 0.1f, 0.0f, 0.8f}
     );
+    viz_->sphere("ROM2Full/upper_com_ref_filtered",
+        robot_data_->ctrl.upper_body_com_ref_filtered,
+        0.022, {1.0f, 0.8f, 0.0f, 0.8f}
+    );
     viz_->line("ROM2Full/upper_com_error",
         robot_data_->fbk.upper_body_com,
         robot_data_->ctrl.upper_body_com_ref,
         0.006, {1.0f, 0.4f, 0.0f, 0.7f}
+    );
+    viz_->line("ROM2Full/upper_com_filtered_error",
+        robot_data_->fbk.upper_body_com,
+        robot_data_->ctrl.upper_body_com_ref_filtered,
+        0.004, {1.0f, 0.8f, 0.0f, 0.7f}
     );
 
     const Eigen::Vector3d cmd_b(
@@ -938,6 +964,10 @@ void FSM_ROM2FullOrderState<T>::readConfig(std::string config_file)
             if (ik["com_gain"]) upper_body_com_gain_ = ik["com_gain"].as<double>();
             if (ik["orientation_gain"]) upper_body_orientation_gain_ = ik["orientation_gain"].as<double>();
             if (ik["posture_gain"]) upper_body_posture_gain_ = ik["posture_gain"].as<double>();
+            if (ik["com_ref_lpf_alpha"]) {
+                upper_body_com_ref_lpf_alpha_ =
+                    std::clamp(ik["com_ref_lpf_alpha"].as<double>(), 0.0, 1.0);
+            }
             if (ik["damping"]) upper_body_ik_damping_ = ik["damping"].as<double>();
             if (ik["max_delta_norm"]) upper_body_max_delta_norm_ = ik["max_delta_norm"].as<double>();
             if (ik["min_base_height"]) upper_body_min_base_height_ = ik["min_base_height"].as<double>();
@@ -982,6 +1012,8 @@ void FSM_ROM2FullOrderState<T>::maybePrintDebug() const
               << " torso_rpy_ref=" << last_virtual_torso_rpy_.transpose()
               << " com_meas=" << robot_data_->fbk.upper_body_com.transpose()
               << " com_ref=" << robot_data_->ctrl.upper_body_com_ref.transpose()
+              << " com_ref_filt=" << robot_data_->ctrl.upper_body_com_ref_filtered.transpose()
+              << " lpf_alpha=" << robot_data_->ctrl.upper_body_com_ref_lpf_alpha
               << " |e_com|=" << last_pos_err_.norm()
               << " rpy_meas=" << bodyRpyFromQuat(robot_data_->fbk.upper_body_quat).transpose()
               << " rpy_ref=" << bodyRpyFromQuat(robot_data_->ctrl.upper_body_quat_ref).transpose()

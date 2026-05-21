@@ -54,6 +54,8 @@ struct RobotCtrl {
     Eigen::Vector3d lin_vel_d = Eigen::Vector3d::Zero(); // desired linear velocity w.r.t. base frame
     Eigen::Vector3d ang_vel_d = Eigen::Vector3d::Zero(); // desired angular velocity w.r.t. base frame
     Eigen::Vector3d upper_body_com_ref = Eigen::Vector3d::Zero();
+    Eigen::Vector3d upper_body_com_ref_filtered = Eigen::Vector3d::Zero();
+    double upper_body_com_ref_lpf_alpha = 1.0;
     Eigen::Quaterniond upper_body_quat_ref = Eigen::Quaterniond::Identity();
 
     Eigen::VectorXd jpos_d;
