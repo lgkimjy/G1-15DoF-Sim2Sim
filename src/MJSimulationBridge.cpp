@@ -85,6 +85,10 @@ void SimulationBridge::UpdateSystemObserver()
     robot_.fbk.upper_body_com_jac.setZero();
     robot_.fbk.upper_body_ori_jac.setZero();
     robot_.fbk.upper_body_com_vel.setZero();
+    robot_.fbk.right_hand_pos.setZero();
+    robot_.fbk.right_hand_vel.setZero();
+    robot_.fbk.right_hand_pos_jac.setZero();
+    robot_.fbk.right_hand_pos_valid = false;
     robot_.fbk.gravity_torq.setZero();
 }
 

@@ -129,6 +129,10 @@ public:
     Quat<T>     upper_body_quat_;
     D3Mat<T>    J_upper_body_com_;
     D3Mat<T>    J_upper_body_ori_;
+    bool        right_hand_kin_ready_ = false;
+    Vec3<T>     right_hand_pos_;
+    Vec3<T>     right_hand_vel_;
+    D3Mat<T>    J_right_hand_pos_;
     DVec<T>     gravity_torq_;
 
 	//////////////////////////////////////////////////////////////////////

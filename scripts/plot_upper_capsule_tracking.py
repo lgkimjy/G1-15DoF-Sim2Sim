@@ -6,9 +6,6 @@ from pathlib import Path
 
 os.environ.setdefault("MPLCONFIGDIR", str(Path(os.environ.get("TMPDIR", "/tmp")) / "matplotlib"))
 
-import matplotlib
-
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.gridspec import GridSpec
@@ -154,7 +151,14 @@ parser.add_argument(
 parser.add_argument(
     "--show",
     action="store_true",
-    help="Show the plot window after saving",
+    default=True,
+    help="Show the plot window after saving. This is the default.",
+)
+parser.add_argument(
+    "--no-show",
+    dest="show",
+    action="store_false",
+    help="Save figures without opening plot windows.",
 )
 parser.add_argument(
     "--tag",

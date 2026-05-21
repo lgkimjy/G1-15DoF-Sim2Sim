@@ -119,6 +119,8 @@ private:
         addToBuffer("fbk/upper_body_com", entry.state.fbk.upper_body_com);
         addToBuffer("fbk/upper_body_com_vel", entry.state.fbk.upper_body_com_vel);
         addToBuffer("fbk/upper_body_quat", entry.state.fbk.upper_body_quat.coeffs());
+        addToBuffer("fbk/right_hand_pos", entry.state.fbk.right_hand_pos);
+        addToBuffer("fbk/right_hand_vel", entry.state.fbk.right_hand_vel);
         addToBuffer("fbk/jpos", entry.state.fbk.jpos);
         addToBuffer("fbk/jvel", entry.state.fbk.jvel);
         addToBuffer("fbk/gravity_torq", entry.state.fbk.gravity_torq);
@@ -129,6 +131,7 @@ private:
         addToBuffer("ctrl/upper_body_com_ref_filtered", entry.state.ctrl.upper_body_com_ref_filtered);
         addToBuffer("ctrl/upper_body_com_ref_lpf_alpha", entry.state.ctrl.upper_body_com_ref_lpf_alpha);
         addToBuffer("ctrl/upper_body_quat_ref", entry.state.ctrl.upper_body_quat_ref.coeffs());
+        addToBuffer("ctrl/right_hand_pos_ref", entry.state.ctrl.right_hand_pos_ref);
         addToBuffer("ctrl/jpos_d", entry.state.ctrl.jpos_d);
         addToBuffer("ctrl/jvel_d", entry.state.ctrl.jvel_d);
         addToBuffer("ctrl/torq_d", entry.state.ctrl.torq_d);

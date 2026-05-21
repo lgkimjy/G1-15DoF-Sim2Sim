@@ -28,9 +28,9 @@ void RobotModel<T>::loadRobotModel(const std::string &urdf_path)
     // pinocchio::FrameIndex lhand_ee_ = addOffsetFrame("lhand_ee", "left_wrist_yaw_link", Vec3<T>(0.0415, 0.003, 0)); //"0.0415 0.003 0" or "0.046 0 0"
     // pinocchio::FrameIndex rhand_ee_ = addOffsetFrame("rhand_ee", "right_wrist_yaw_link", Vec3<T>(0.0415, 0.003, 0)); //"0.0415 0.003 0" or "0.046 0 0"
     // pinocchio::FrameIndex lhand_ee_ = addOffsetFrame("lhand_ee", "left_wrist_yaw_link", Vec3<T>(0.1415, 0.003, 0.0)); //"0.0415 0.003 0" or "0.046 0 0"
-    pinocchio::FrameIndex lhand_ee_ = addOffsetFrame("lhand_ee", "left_wrist_yaw_link", Vec3<T>(0.1615, 0.003, -0.045)); //"0.0415 0.003 0" or "0.046 0 0"
+    pinocchio::FrameIndex lhand_ee_ = addOffsetFrame("lhand_ee", "left_wrist_yaw_link", Vec3<T>(0.1215, 0.0, 0)); //"0.0415 0.003 0" or "0.046 0 0"
     // pinocchio::FrameIndex rhand_ee_ = addOffsetFrame("rhand_ee", "right_wrist_yaw_link", Vec3<T>(0.1415, 0.003, 0.0)); //"0.0415 0.003 0" or "0.046 0 0"
-    pinocchio::FrameIndex rhand_ee_ = addOffsetFrame("rhand_ee", "right_wrist_yaw_link", Vec3<T>(0.1615, 0.003, -0.045)); //"0.0415 0.003 0" or "0.046 0 0"
+    pinocchio::FrameIndex rhand_ee_ = addOffsetFrame("rhand_ee", "right_wrist_yaw_link", Vec3<T>(0.1215, 0.0, 0)); //"0.0415 0.003 0" or "0.046 0 0"
 
     lhand_ee_idx_ = {lhand_ee_};
     rhand_ee_idx_ = {rhand_ee_};
@@ -364,6 +364,25 @@ bool RobotModel<T>::computeUpperBodyKinDyn(const Eigen::VectorXd& xi_quat,
         J_torso);
     J_upper_body_ori_ = J_torso.template bottomRows<3>();
 
+    right_hand_kin_ready_ = false;
+    right_hand_pos_.setZero();
+    right_hand_vel_.setZero();
+    J_right_hand_pos_.setZero(3, nv_);
+    if (!rhand_ee_idx_.empty()) {
+        const pinocchio::FrameIndex right_hand_frame = rhand_ee_idx_.front();
+        D6Mat<T> J_right_hand = D6Mat<T>::Zero(6, nv_);
+        pinocchio::getFrameJacobian(
+            model_,
+            data_,
+            right_hand_frame,
+            pinocchio::LOCAL_WORLD_ALIGNED,
+            J_right_hand);
+        right_hand_pos_ = data_.oMf[right_hand_frame].translation();
+        J_right_hand_pos_ = J_right_hand.template topRows<3>();
+        right_hand_vel_ = J_right_hand_pos_ * xidot_;
+        right_hand_kin_ready_ = true;
+    }
+
     pinocchio::computeGeneralizedGravity(model_, data_, xi_quat_);
     g_vec_ = data_.g;
     gravity_torq_ = g_vec_;
@@ -472,6 +491,10 @@ void RobotModel<T>::initializeMatrices()
     upper_body_quat_.setIdentity();
     J_upper_body_com_ = D3Mat<T>::Zero(3, nv_);
     J_upper_body_ori_ = D3Mat<T>::Zero(3, nv_);
+    right_hand_kin_ready_ = false;
+    right_hand_pos_.setZero();
+    right_hand_vel_.setZero();
+    J_right_hand_pos_ = D3Mat<T>::Zero(3, nv_);
     gravity_torq_ = DVec<T>::Zero(nv_);
 
     zmp_.setZero();
