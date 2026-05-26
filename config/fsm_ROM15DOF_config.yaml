@@ -1,5 +1,5 @@
 policy:
-  path: "../onnx/2026-05-12_10-42-26_rsl_rl_upright_torso/exported/policy.onnx"
+  path: "../onnx/2026-05-19_15-29-21_pd_tuned_and_inertia_fixed/exported/policy.onnx"
   input_name: "obs"
   output_name: "actions"
   action_scale: 0.25
@@ -13,12 +13,12 @@ policy:
 Kp: [ 
   100, 100, 100, 200, 20, 20, # roll, pitch, yaw, knee, ankle pitch, roll
   100, 100, 100, 200, 20, 20,
-  5000, 5000, 5000,
+  500, 500, 500,
 ]
 Kd: [ 
   2.5, 2.5, 2.5, 5, 0.2, 0.1, 
   2.5, 2.5, 2.5, 5, 0.2, 0.1,
-  5, 5, 5,
+  30, 30, 30,
 ]
 
 tau_limit: [

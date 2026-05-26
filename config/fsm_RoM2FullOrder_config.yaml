@@ -27,7 +27,12 @@ upper_body_ik:
   com_gain: 30.0
   orientation_gain: 1.0
   posture_gain: 10
-  com_ref_lpf_alpha: 1
+  com_ref_lpf_alpha: 0.1
+  left_hand_task_enabled: true
+  left_hand_task_gain: 180.0
+  left_hand_circle_radius: 0.04
+  left_hand_circle_frequency: 0.5
+  left_hand_circle_dt: 0.001
   right_hand_task_enabled: true
   right_hand_task_gain: 180.0
   right_hand_circle_radius: 0.04

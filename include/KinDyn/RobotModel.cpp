@@ -364,6 +364,25 @@ bool RobotModel<T>::computeUpperBodyKinDyn(const Eigen::VectorXd& xi_quat,
         J_torso);
     J_upper_body_ori_ = J_torso.template bottomRows<3>();
 
+    left_hand_kin_ready_ = false;
+    left_hand_pos_.setZero();
+    left_hand_vel_.setZero();
+    J_left_hand_pos_.setZero(3, nv_);
+    if (!lhand_ee_idx_.empty()) {
+        const pinocchio::FrameIndex left_hand_frame = lhand_ee_idx_.front();
+        D6Mat<T> J_left_hand = D6Mat<T>::Zero(6, nv_);
+        pinocchio::getFrameJacobian(
+            model_,
+            data_,
+            left_hand_frame,
+            pinocchio::LOCAL_WORLD_ALIGNED,
+            J_left_hand);
+        left_hand_pos_ = data_.oMf[left_hand_frame].translation();
+        J_left_hand_pos_ = J_left_hand.template topRows<3>();
+        left_hand_vel_ = J_left_hand_pos_ * xidot_;
+        left_hand_kin_ready_ = true;
+    }
+
     right_hand_kin_ready_ = false;
     right_hand_pos_.setZero();
     right_hand_vel_.setZero();
@@ -491,6 +510,10 @@ void RobotModel<T>::initializeMatrices()
     upper_body_quat_.setIdentity();
     J_upper_body_com_ = D3Mat<T>::Zero(3, nv_);
     J_upper_body_ori_ = D3Mat<T>::Zero(3, nv_);
+    left_hand_kin_ready_ = false;
+    left_hand_pos_.setZero();
+    left_hand_vel_.setZero();
+    J_left_hand_pos_ = D3Mat<T>::Zero(3, nv_);
     right_hand_kin_ready_ = false;
     right_hand_pos_.setZero();
     right_hand_vel_.setZero();

@@ -55,14 +55,17 @@ private:
     Eigen::Vector3d last_virtual_torso_rpy_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d last_pos_err_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d last_ori_err_ = Eigen::Vector3d::Zero();
+    Eigen::Vector3d last_left_hand_err_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d last_right_hand_err_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d upper_body_com_ref_filtered_ = Eigen::Vector3d::Zero();
+    Eigen::Vector3d left_hand_circle_anchor_ = Eigen::Vector3d::Zero();
     Eigen::Vector3d right_hand_circle_anchor_ = Eigen::Vector3d::Zero();
     Eigen::VectorXd last_dq_primary_;
     Eigen::VectorXd last_dq_secondary_;
     Eigen::VectorXd last_dq_total_;
     Eigen::VectorXd ik_joint_target_;
     bool upper_body_com_ref_filter_initialized_ = false;
+    bool left_hand_circle_initialized_ = false;
     bool right_hand_circle_initialized_ = false;
 
     bool upper_body_ik_enabled_ = true;
@@ -70,6 +73,11 @@ private:
     double upper_body_orientation_gain_ = 10.0;
     double upper_body_posture_gain_ = 0.5;
     double upper_body_com_ref_lpf_alpha_ = 0.01;
+    bool left_hand_task_enabled_ = false;
+    double left_hand_task_gain_ = 0.5;
+    double left_hand_circle_radius_ = 0.04;
+    double left_hand_circle_frequency_ = 0.5;
+    double left_hand_circle_dt_ = 0.001;
     bool right_hand_task_enabled_ = false;
     double right_hand_task_gain_ = 0.5;
     double right_hand_circle_radius_ = 0.04;

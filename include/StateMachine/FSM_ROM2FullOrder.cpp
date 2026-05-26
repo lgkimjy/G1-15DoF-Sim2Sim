@@ -67,8 +67,8 @@ constexpr std::array<double, kIkDof> kIkJointMaxStep = {
     0.006, 0.006, 0.005, 0.004, 0.004, 0.004, 0.004};
 constexpr std::array<double, kIkDof> kIkJointMaxTargetError = {
     0.08, 0.08, 0.15, ///// it is very smalll value for now. -> maybe we can make it larger after learned randomized policy
-    3.52, 3.52, 3.50, 3.50, 3.50, 3.50, 3.50,
-    3.52, 3.52, 3.50, 3.50, 3.50, 3.50, 3.50};
+    13.52, 13.52, 13.50, 13.50, 13.50, 13.50, 13.50,
+    13.52, 13.52, 13.50, 13.50, 13.50, 13.50, 13.50};
 
 template <typename Derived>
 bool allFinite(const Eigen::MatrixBase<Derived>& value)
@@ -137,6 +137,14 @@ Eigen::Vector3d worldXzCircleOffset(double radius, double phase)
         radius * (std::cos(phase) - 1.0),
         0.0,
         radius * std::sin(phase));
+}
+
+Eigen::Vector3d worldXyCircleOffset(double radius, double phase)
+{
+    return Eigen::Vector3d(
+        radius * (std::cos(phase) - 1.0),
+        radius * std::sin(phase),
+        0.0);
 }
 
 double smoothUnit(double value, double zero_at, double one_at)
@@ -219,9 +227,12 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     last_virtual_torso_rpy_.setZero();
     last_pos_err_.setZero();
     last_ori_err_.setZero();
+    last_left_hand_err_.setZero();
     last_right_hand_err_.setZero();
     upper_body_com_ref_filtered_.setZero();
     upper_body_com_ref_filter_initialized_ = false;
+    left_hand_circle_anchor_.setZero();
+    left_hand_circle_initialized_ = false;
     right_hand_circle_anchor_.setZero();
     right_hand_circle_initialized_ = false;
     last_dq_primary_ = Eigen::VectorXd::Zero(kIkDof);
@@ -242,6 +253,11 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     robot_data_->ctrl.upper_body_com_ref_filtered = upper_body_com_ref_filtered_;
     robot_data_->ctrl.upper_body_com_ref_lpf_alpha = upper_body_com_ref_lpf_alpha_;
     robot_data_->ctrl.upper_body_quat_ref = robot_data_->fbk.upper_body_quat;
+    robot_data_->ctrl.left_hand_pos_ref = robot_data_->fbk.left_hand_pos;
+    if (robot_data_->fbk.left_hand_pos_valid) {
+        left_hand_circle_anchor_ = robot_data_->fbk.left_hand_pos;
+        left_hand_circle_initialized_ = true;
+    }
     robot_data_->ctrl.right_hand_pos_ref = robot_data_->fbk.right_hand_pos;
     if (robot_data_->fbk.right_hand_pos_valid) {
         right_hand_circle_anchor_ = robot_data_->fbk.right_hand_pos;
@@ -584,6 +600,7 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         robot_data_->ctrl.upper_body_com_ref_filtered = upper_body_com_ref_filtered_;
         robot_data_->ctrl.upper_body_com_ref_lpf_alpha = upper_body_com_ref_lpf_alpha_;
         robot_data_->ctrl.upper_body_quat_ref = robot_data_->fbk.upper_body_quat;
+        robot_data_->ctrl.left_hand_pos_ref = robot_data_->fbk.left_hand_pos;
         robot_data_->ctrl.right_hand_pos_ref = robot_data_->fbk.right_hand_pos;
         return;
     }
@@ -602,6 +619,7 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
 
     Eigen::MatrixXd J_com(3, kIkDof);
     Eigen::MatrixXd J_ori(3, kIkDof);
+    Eigen::MatrixXd J_left_hand(3, kIkDof);
     Eigen::MatrixXd J_right_hand(3, kIkDof);
     Eigen::VectorXd q_ik = Eigen::VectorXd::Zero(kIkDof);
     Eigen::VectorXd q_default_ik = Eigen::VectorXd::Zero(kIkDof);
@@ -609,6 +627,7 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         const int joint = kIkJointIndices[static_cast<size_t>(i)];
         J_com.col(i) = robot_data_->fbk.upper_body_com_jac.col(joint);
         J_ori.col(i) = robot_data_->fbk.upper_body_ori_jac.col(joint);
+        J_left_hand.col(i) = robot_data_->fbk.left_hand_pos_jac.col(joint);
         J_right_hand.col(i) = robot_data_->fbk.right_hand_pos_jac.col(joint);
         q_ik(i) = robot_data_->fbk.jpos(joint);
         q_default_ik(i) = default_jpos_(joint);
@@ -668,7 +687,7 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         return (N_current * task_projector).eval();
     };
 
-    // Task priority: torso pitch -> upper-body CoM -> torso roll/yaw -> right hand circle -> upper-body posture.
+    // Task priority: torso pitch -> upper-body CoM -> torso roll/yaw -> hand circles -> upper-body posture.
     // Project orientation onto the yaw-aligned torso axes so "pitch" is not the fixed world-Y axis.
     Eigen::MatrixXd J_pitch(1, kIkDof);
     J_pitch.row(0) = pitch_axis_world.transpose() * J_ori;
@@ -694,10 +713,29 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
     const Eigen::VectorXd dq_roll_yaw = solveTask(J_roll_yaw, roll_yaw_err, dq_pitch_com, N_com);
     const Eigen::MatrixXd N_roll_yaw = updateNullspace(J_roll_yaw, N_com);
 
-    Eigen::VectorXd dq_right_hand = Eigen::VectorXd::Zero(kIkDof);
-    Eigen::MatrixXd N_right_hand = N_roll_yaw;
+    Eigen::VectorXd dq_hands = Eigen::VectorXd::Zero(kIkDof);
+    Eigen::MatrixXd N_hands = N_roll_yaw;
+    last_left_hand_err_.setZero();
     last_right_hand_err_.setZero();
+    const bool use_left_hand_task = left_hand_task_enabled_ && robot_data_->fbk.left_hand_pos_valid;
     const bool use_right_hand_task = right_hand_task_enabled_ && robot_data_->fbk.right_hand_pos_valid;
+    int hand_task_rows = 0;
+    if (use_left_hand_task) {
+        if (!left_hand_circle_initialized_ || !allFinite(left_hand_circle_anchor_)) {
+            left_hand_circle_anchor_ = robot_data_->fbk.left_hand_pos;
+            left_hand_circle_initialized_ = true;
+        }
+        const double phase =
+            2.0 * kPi * left_hand_circle_frequency_ * left_hand_circle_dt_ * static_cast<double>(loop_count_);
+        robot_data_->ctrl.left_hand_pos_ref =
+            left_hand_circle_anchor_ + worldXyCircleOffset(left_hand_circle_radius_, phase);
+        last_left_hand_err_ =
+            left_hand_task_gain_ * (robot_data_->ctrl.left_hand_pos_ref - robot_data_->fbk.left_hand_pos);
+        hand_task_rows += 3;
+    } else {
+        robot_data_->ctrl.left_hand_pos_ref = robot_data_->fbk.left_hand_pos;
+    }
+
     if (use_right_hand_task) {
         if (!right_hand_circle_initialized_ || !allFinite(right_hand_circle_anchor_)) {
             right_hand_circle_anchor_ = robot_data_->fbk.right_hand_pos;
@@ -709,21 +747,37 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
             right_hand_circle_anchor_ + worldXzCircleOffset(right_hand_circle_radius_, phase);
         last_right_hand_err_ =
             right_hand_task_gain_ * (robot_data_->ctrl.right_hand_pos_ref - robot_data_->fbk.right_hand_pos);
-
-        const Eigen::VectorXd dq_before_right_hand = dq_pitch_com + dq_roll_yaw;
-        dq_right_hand = solveTask(J_right_hand, last_right_hand_err_, dq_before_right_hand, N_roll_yaw);
-        N_right_hand = updateNullspace(J_right_hand, N_roll_yaw);
+        hand_task_rows += 3;
     } else {
         robot_data_->ctrl.right_hand_pos_ref = robot_data_->fbk.right_hand_pos;
     }
 
+    if (hand_task_rows > 0) {
+        Eigen::MatrixXd J_hands(hand_task_rows, kIkDof);
+        Eigen::VectorXd hand_err(hand_task_rows);
+        int row = 0;
+        if (use_left_hand_task) {
+            J_hands.block(row, 0, 3, kIkDof) = J_left_hand;
+            hand_err.segment<3>(row) = last_left_hand_err_;
+            row += 3;
+        }
+        if (use_right_hand_task) {
+            J_hands.block(row, 0, 3, kIkDof) = J_right_hand;
+            hand_err.segment<3>(row) = last_right_hand_err_;
+        }
+
+        const Eigen::VectorXd dq_before_hands = dq_pitch_com + dq_roll_yaw;
+        dq_hands = solveTask(J_hands, hand_err, dq_before_hands, N_roll_yaw);
+        N_hands = updateNullspace(J_hands, N_roll_yaw);
+    }
+
     Eigen::VectorXd dq_posture = Eigen::VectorXd::Zero(kIkDof);
     if (upper_body_posture_gain_ > 0.0) {
-        dq_posture = N_right_hand * (upper_body_posture_gain_ * (q_default_ik - q_ik));
+        dq_posture = N_hands * (upper_body_posture_gain_ * (q_default_ik - q_ik));
     }
 
     const Eigen::VectorXd dq_primary = dq_pitch + dq_com;
-    const Eigen::VectorXd dq_secondary = dq_roll_yaw + dq_right_hand + dq_posture;
+    const Eigen::VectorXd dq_secondary = dq_roll_yaw + dq_hands + dq_posture;
 
     const Eigen::VectorXd dq_primary_applied = limitNorm(dq_primary, 0.85 * upper_body_max_delta_norm_);
     const Eigen::VectorXd dq_secondary_applied = limitNorm(dq_secondary, 0.50 * upper_body_max_delta_norm_);
@@ -842,6 +896,10 @@ void FSM_ROM2FullOrderState<T>::updateModel()
     robot_data_->fbk.upper_body_com_jac.setZero();
     robot_data_->fbk.upper_body_ori_jac.setZero();
     robot_data_->fbk.upper_body_com_vel.setZero();
+    robot_data_->fbk.left_hand_pos.setZero();
+    robot_data_->fbk.left_hand_vel.setZero();
+    robot_data_->fbk.left_hand_pos_jac.setZero();
+    robot_data_->fbk.left_hand_pos_valid = false;
     robot_data_->fbk.right_hand_pos.setZero();
     robot_data_->fbk.right_hand_vel.setZero();
     robot_data_->fbk.right_hand_pos_jac.setZero();
@@ -861,18 +919,22 @@ void FSM_ROM2FullOrderState<T>::updateModel()
     robot_data_->fbk.upper_body_com = robot_model_->upper_body_com_;
     robot_data_->fbk.upper_body_com_vel = robot_model_->upper_body_com_vel_;
     robot_data_->fbk.upper_body_quat = robot_model_->upper_body_quat_.template cast<double>();
+    robot_data_->fbk.left_hand_pos = robot_model_->left_hand_pos_;
+    robot_data_->fbk.left_hand_vel = robot_model_->left_hand_vel_;
     robot_data_->fbk.right_hand_pos = robot_model_->right_hand_pos_;
     robot_data_->fbk.right_hand_vel = robot_model_->right_hand_vel_;
 
     for (int i = 0; i < num_act_joint; ++i) {
         robot_data_->fbk.upper_body_com_jac.col(i) = robot_model_->J_upper_body_com_.col(i + 6);
         robot_data_->fbk.upper_body_ori_jac.col(i) = robot_model_->J_upper_body_ori_.col(i + 6);
+        robot_data_->fbk.left_hand_pos_jac.col(i) = robot_model_->J_left_hand_pos_.col(i + 6);
         robot_data_->fbk.right_hand_pos_jac.col(i) = robot_model_->J_right_hand_pos_.col(i + 6);
         robot_data_->fbk.gravity_torq(i) = robot_model_->gravity_torq_(i + 6);
     }
 
     robot_data_->fbk.upper_body_com_valid = true;
     robot_data_->fbk.upper_body_ori_valid = true;
+    robot_data_->fbk.left_hand_pos_valid = robot_model_->left_hand_kin_ready_;
     robot_data_->fbk.right_hand_pos_valid = robot_model_->right_hand_kin_ready_;
 }
 
@@ -907,6 +969,21 @@ void FSM_ROM2FullOrderState<T>::updateVisualization()
         robot_data_->ctrl.upper_body_com_ref_filtered,
         0.004, {1.0f, 0.8f, 0.0f, 0.7f}
     );
+    if (robot_data_->fbk.left_hand_pos_valid) {
+        viz_->sphere("ROM2Full/left_hand",
+            robot_data_->fbk.left_hand_pos,
+            0.018, {0.0f, 0.7f, 1.0f, 0.85f}
+        );
+        viz_->sphere("ROM2Full/left_hand_ref",
+            robot_data_->ctrl.left_hand_pos_ref,
+            0.016, {1.0f, 0.4f, 0.9f, 0.85f}
+        );
+        viz_->line("ROM2Full/left_hand_error",
+            robot_data_->fbk.left_hand_pos,
+            robot_data_->ctrl.left_hand_pos_ref,
+            0.003, {1.0f, 0.4f, 0.9f, 0.75f}
+        );
+    }
     if (robot_data_->fbk.right_hand_pos_valid) {
         viz_->sphere("ROM2Full/right_hand",
             robot_data_->fbk.right_hand_pos,
@@ -1035,6 +1112,21 @@ void FSM_ROM2FullOrderState<T>::readConfig(std::string config_file)
                 upper_body_com_ref_lpf_alpha_ =
                     std::clamp(ik["com_ref_lpf_alpha"].as<double>(), 0.0, 1.0);
             }
+            if (ik["left_hand_task_enabled"]) {
+                left_hand_task_enabled_ = ik["left_hand_task_enabled"].as<bool>();
+            }
+            if (ik["left_hand_task_gain"]) {
+                left_hand_task_gain_ = ik["left_hand_task_gain"].as<double>();
+            }
+            if (ik["left_hand_circle_radius"]) {
+                left_hand_circle_radius_ = ik["left_hand_circle_radius"].as<double>();
+            }
+            if (ik["left_hand_circle_frequency"]) {
+                left_hand_circle_frequency_ = ik["left_hand_circle_frequency"].as<double>();
+            }
+            if (ik["left_hand_circle_dt"]) {
+                left_hand_circle_dt_ = std::max(0.0, ik["left_hand_circle_dt"].as<double>());
+            }
             if (ik["right_hand_task_enabled"]) {
                 right_hand_task_enabled_ = ik["right_hand_task_enabled"].as<bool>();
             }
@@ -1100,6 +1192,7 @@ void FSM_ROM2FullOrderState<T>::maybePrintDebug() const
               << " rpy_meas=" << bodyRpyFromQuat(robot_data_->fbk.upper_body_quat).transpose()
               << " rpy_ref=" << bodyRpyFromQuat(robot_data_->ctrl.upper_body_quat_ref).transpose()
               << " |e_ori|=" << last_ori_err_.norm()
+              << " |e_left_hand|=" << last_left_hand_err_.norm()
               << " |e_right_hand|=" << last_right_hand_err_.norm()
               << " |dq|=" << last_dq_total_.norm()
               << std::endl;

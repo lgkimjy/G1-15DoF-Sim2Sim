@@ -21,6 +21,7 @@ namespace g1_reduced_order
         5, 11
     };
 
+    inline constexpr std::string_view scene = "model/G1/scene.xml";
     inline constexpr std::string_view model_xml = "model/G1/g1_15dof_fake_torso.xml";
     inline constexpr std::string_view model_urdf = "model/G1/g1_15dof_fake_torso.urdf";
     inline constexpr std::string_view reference_body = "torso_cylinder_link";
