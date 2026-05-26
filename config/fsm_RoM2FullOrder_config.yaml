@@ -6,7 +6,10 @@ notes:
     tracked by full-body upper-body IK.
 
 policy:
+  # path: "../onnx/2026-04-10_00-36-11_rsl_rl/exported/policy.onnx"
+  # path: "../onnx/2026-05-12_10-42-26_rsl_rl_upright_torso/exported/policy.onnx"
   path: "../onnx/2026-05-19_15-29-21_pd_tuned_and_inertia_fixed/exported/policy.onnx"
+  # path: "../onnx/2026-05-19_15-37-18_inertia_fixed_original_hyperparam/exported/policy.onnx"
   input_name: "obs"
   output_name: "actions"
   action_scale: 0.25
@@ -51,6 +54,28 @@ command:
   vx: 0.0
   vy: 0.0
   wz: 0.0
+
+joint_space:
+  enable: false
+  mode: "sequence"     # "swing" or "sequence"
+  task: "a"        # "a": arms only, "b": arms + fixed torso
+  locomotion: true
+  gain: "high"      # "low" or "high"
+  move_time: 1.0
+  amplitude: 1.00
+  forward_vx: 0.5
+  locomotion_duration: 15.0
+  kp_high: 800.0
+  kd_high: 30.0
+  kp_low: 25.0
+  kd_low: 0.8
+  # sequence: always 17 values [waist_yaw, waist_roll, waist_pitch, left arm 7, right arm 7]
+  sequence:
+    - [0.0, 0.0, 0.0, 0.25, 0.2, 0.3, 0.8, 0.0, 0.0, 0.0, 0.25, -0.2, -0.3, 0.8, 0.0, 0.0, 0.0]
+    - [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    - [0.0, 0.0, 0.0, -1.57, 0.3, 0.0, 1.56, 0.0, 0.0, 0.0, -1.57, -0.3, -0.0, 1.56, 0.0, 0.0, 0.0]
+    - [0.0, 0.0, 0.0, 0.25, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.25, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0]
+    - [0.0, 0.0, 0.0, 0.25, 0.2, 0.3, 0.8, 0.0, 0.0, 0.0, 0.25, -0.2, -0.3, 0.8, 0.0, 0.0, 0.0]
 
 Kp: [
   100.0, 100.0, 100.0, 200.0, 20.0, 20.0,

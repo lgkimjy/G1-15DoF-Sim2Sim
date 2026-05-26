@@ -5,6 +5,7 @@
 #include <deque>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <mujoco/mujoco.h>
 
@@ -14,6 +15,7 @@
 
 #include "Interface/MuJoCo/traj_viz_util.hpp"
 #include "KinDyn/RobotModel.hpp"
+#include "Utils/JointTrajectory.h"
 
 #include "Controller/OnnxParser/OnnxPolicy.hpp"
 
@@ -95,6 +97,33 @@ private:
     bool reference_base_yaw_only_ = true;
     int debug_print_every_ = 0;
 
+    bool js_enable_ = false;
+    bool js_task_b_ = false;
+    bool js_locomotion_ = false;
+    bool js_high_gain_ = false;
+    bool js_started_ = false;
+    bool js_sequence_mode_ = false;
+    int js_dir_ = 1;
+    int js_waypoint_idx_ = 0;
+    int js_waypoint_dir_ = 1;
+    double js_move_time_ = 1.0;
+    double js_next_replan_time_ = 0.0;
+    double js_forward_vx_ = 0.3;
+    double js_locomotion_duration_ = 4.0;
+    double js_amp_ = 0.25;
+    double js_kp_high_ = 80.0;
+    double js_kd_high_ = 3.0;
+    double js_kp_low_ = 25.0;
+    double js_kd_low_ = 0.8;
+
+    CP2P_Traj<g1::num_act_joint, T> Joint_Traj_;
+    Eigen::Matrix<T, g1::num_act_joint, 1> jpos_init_;
+    Eigen::Matrix<T, g1::num_act_joint, 1> jpos_ref_;
+    Eigen::Matrix<T, g1::num_act_joint, 1> target_jpos_;
+    Eigen::Matrix<T, g1::num_act_joint, 1> target_jvel_;
+    Eigen::Matrix<T, g1::num_act_joint, 1> target_jacc_;
+    std::vector<Eigen::Matrix<T, g1::num_act_joint, 1>> js_waypoints_;
+
     mjModel* ref_model_ = nullptr;
     mjData* ref_data_ = nullptr;
     int ref_torso_body_id_ = -1;
@@ -108,6 +137,9 @@ private:
     void updateAction();
     void applyPolicyAction(const Eigen::VectorXd& action);
     void applyUpperBodyNullspaceIk(const Eigen::VectorXd& action);
+    void updateJointSpaceCommand();
+    void updateJointSpacePlanner();
+    void updateUppJointPDCtrl();
     void updateAppliedActionObservation(const Eigen::VectorXd& action);
     std::string resolvePolicyPath(const std::string& raw_path, const std::string& config_file) const;
     bool initializeKinDynModel();

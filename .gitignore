@@ -46,3 +46,4 @@ __pycache__/
 build/*
 include/3rd-parties/*
 *.h5
+*.mp4

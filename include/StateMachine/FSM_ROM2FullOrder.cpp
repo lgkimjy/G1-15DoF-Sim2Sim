@@ -13,7 +13,12 @@
 
 namespace {
 constexpr int kPolicyActionDim = static_cast<int>(g1_reduced_order::num_act_joint);
+constexpr double kControlDt = 0.001;
 constexpr int kUpperBodyFirstJointIndex = 12;
+constexpr std::array<int, 14> kArmJoints = {15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28};
+constexpr std::array<int, 3> kTorsoJoints = {12, 13, 14};
+constexpr std::array<double, 14> kArmPattern = {0.8, 0.4, 0.5, 1.0, 0.4, 0.3, 0.3,
+                                                0.8, -0.4, -0.5, 1.0, -0.4, -0.3, -0.3};
 constexpr std::array<int, 12> kLegPolicySlots = {0, 1, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14};
 constexpr std::array<int, 12> kLegJointIndices = {0, 6, 1, 7, 2, 8, 3, 9, 4, 10, 5, 11};
 constexpr std::array<int, 3> kTorsoOrientationSlots = {2, 5, 8};
@@ -246,6 +251,17 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     robot_data_->ctrl.jpos_d = default_jpos_;
     robot_data_->ctrl.jvel_d.setZero();
     robot_data_->ctrl.torq_d.setZero();
+    Joint_Traj_.is_moving_ = false;
+    js_started_ = false;
+    js_dir_ = 1;
+    js_waypoint_idx_ = 0;
+    js_waypoint_dir_ = 1;
+    js_next_replan_time_ = 0.0;
+    jpos_init_ = default_jpos_;
+    jpos_ref_ = default_jpos_;
+    target_jpos_ = default_jpos_;
+    target_jvel_.setZero();
+    target_jacc_.setZero();
     robot_data_->ctrl.upper_body_com_ref = robot_data_->fbk.upper_body_com;
     upper_body_com_ref_filtered_ = robot_data_->ctrl.upper_body_com_ref;
     upper_body_com_ref_filter_initialized_ =
@@ -269,10 +285,15 @@ void FSM_ROM2FullOrderState<T>::onEnter()
     }
 
     initializeReferenceModel();
+    updateJointSpaceCommand();
     updateObservation();
     updateAction();
     applyPolicyAction(clipped_action_);
-    applyUpperBodyNullspaceIk(clipped_action_);
+    if (!js_enable_) {
+        applyUpperBodyNullspaceIk(clipped_action_);
+    }
+    updateJointSpacePlanner();
+    updateUppJointPDCtrl();
     updateAppliedActionObservation(clipped_action_);
 
     this->state_time = 0.0;
@@ -420,6 +441,7 @@ template <typename T>
 void FSM_ROM2FullOrderState<T>::applyPolicyAction(const Eigen::VectorXd& action)
 {
     robot_data_->ctrl.jpos_d = default_jpos_;
+    robot_data_->ctrl.jvel_d.setZero();
 
     for (int i = 0; i < static_cast<int>(kLegPolicySlots.size()); ++i) {
         const int slot = kLegPolicySlots[static_cast<size_t>(i)];
@@ -427,6 +449,82 @@ void FSM_ROM2FullOrderState<T>::applyPolicyAction(const Eigen::VectorXd& action)
         if (slot < action.size() && joint < robot_data_->ctrl.jpos_d.size()) {
             robot_data_->ctrl.jpos_d(joint) =
                 default_jpos_(joint) + robot_data_->policy.action_scale * action(slot);
+        }
+    }
+}
+
+template <typename T>
+void FSM_ROM2FullOrderState<T>::updateJointSpaceCommand()
+{
+    if (!js_enable_) return;
+
+    const double t = kControlDt * loop_count_;
+    robot_data_->ctrl.lin_vel_d.x() = (js_locomotion_ && t < js_locomotion_duration_) ? js_forward_vx_ : 0.0;
+    robot_data_->ctrl.lin_vel_d.y() = 0.0;
+    robot_data_->ctrl.ang_vel_d.z() = 0.0;
+}
+
+template <typename T>
+void FSM_ROM2FullOrderState<T>::updateJointSpacePlanner()
+{
+    if (!js_enable_) return;
+
+    const double t = kControlDt * loop_count_;
+
+    if (!js_started_ || t >= js_next_replan_time_) {
+        jpos_init_ = robot_data_->fbk.jpos.template cast<T>();
+        jpos_ref_ = default_jpos_;
+        if (js_sequence_mode_ && !js_waypoints_.empty()) {
+            jpos_ref_ = js_waypoints_[static_cast<size_t>(js_waypoint_idx_)];
+            if (js_waypoints_.size() > 1) {
+                if (js_waypoint_idx_ == static_cast<int>(js_waypoints_.size()) - 1) js_waypoint_dir_ = -1;
+                if (js_waypoint_idx_ == 0) js_waypoint_dir_ = 1;
+                js_waypoint_idx_ += js_waypoint_dir_;
+            }
+        } else {
+            for (int i = 0; i < static_cast<int>(kArmJoints.size()); ++i) {
+                jpos_ref_(kArmJoints[static_cast<size_t>(i)]) +=
+                    static_cast<T>(js_dir_ * js_amp_ * kArmPattern[static_cast<size_t>(i)]);
+            }
+        }
+        Joint_Traj_.is_moving_ = false;
+        if (Joint_Traj_.is_moving_ == false) {
+            std::cout << "[ FSM_ROM2FullOrderState ][ JointSpace ] Set arm target" << std::endl;
+            Joint_Traj_.setTargetPosition(jpos_init_, jpos_ref_, static_cast<T>(js_move_time_), static_cast<T>(kControlDt), QUINTIC);
+        }
+        js_started_ = true;
+        js_dir_ *= -1;
+        js_next_replan_time_ = t + std::max(kControlDt, js_move_time_);
+    }
+
+    Joint_Traj_.computeTraj(target_jpos_, target_jvel_, target_jacc_);
+    for (const int j : kArmJoints) {
+        robot_data_->ctrl.jpos_d(j) = target_jpos_(j);
+        robot_data_->ctrl.jvel_d(j) = target_jvel_(j);
+    }
+    if (js_task_b_) {
+        for (const int j : kTorsoJoints) {
+            robot_data_->ctrl.jpos_d(j) = js_sequence_mode_ ? target_jpos_(j) : default_jpos_(j);
+            robot_data_->ctrl.jvel_d(j) = js_sequence_mode_ ? target_jvel_(j) : 0.0;
+        }
+    }
+}
+
+template <typename T>
+void FSM_ROM2FullOrderState<T>::updateUppJointPDCtrl()
+{
+    if (!js_enable_) return;
+
+    const double kp = js_high_gain_ ? js_kp_high_ : js_kp_low_;
+    const double kd = js_high_gain_ ? js_kd_high_ : js_kd_low_;
+    for (const int j : kArmJoints) {
+        robot_data_->param.Kp(j) = kp;
+        robot_data_->param.Kd(j) = kd;
+    }
+    if (js_task_b_) {
+        for (const int j : kTorsoJoints) {
+            robot_data_->param.Kp(j) = kp;
+            robot_data_->param.Kd(j) = kd;
         }
     }
 }
@@ -852,19 +950,28 @@ void FSM_ROM2FullOrderState<T>::updateAppliedActionObservation(const Eigen::Vect
 template <typename T>
 void FSM_ROM2FullOrderState<T>::updateCommand()
 {
+    updateJointSpaceCommand();
     if (loop_count_ % std::max(1, robot_data_->policy.policy_decimation) == 0) {
         updateObservation();
         updateAction();
     }
 
     applyPolicyAction(clipped_action_);
-    applyUpperBodyNullspaceIk(clipped_action_);
+    if (!js_enable_) {
+        applyUpperBodyNullspaceIk(clipped_action_);
+    }
+    if (state_time > 4.0)
+    {
+        updateJointSpaceCommand();
+        updateJointSpacePlanner();
+        updateUppJointPDCtrl();
+    }
     updateAppliedActionObservation(clipped_action_);
     maybePrintDebug();
 
     robot_data_->ctrl.torq_d =
         robot_data_->param.Kp.asDiagonal() * (robot_data_->ctrl.jpos_d - robot_data_->fbk.jpos)
-        - robot_data_->param.Kd.asDiagonal() * robot_data_->fbk.jvel;
+        + robot_data_->param.Kd.asDiagonal() * (robot_data_->ctrl.jvel_d - robot_data_->fbk.jvel);
 
     for (int i = kUpperBodyFirstJointIndex; i < robot_data_->ctrl.torq_d.size(); ++i) {
         robot_data_->ctrl.torq_d(i) += robot_data_->fbk.gravity_torq(i);
@@ -1169,6 +1276,37 @@ void FSM_ROM2FullOrderState<T>::readConfig(std::string config_file)
             robot_data_->ctrl.lin_vel_d.x() = config["command"]["vx"].as<double>();
             robot_data_->ctrl.lin_vel_d.y() = config["command"]["vy"].as<double>();
             robot_data_->ctrl.ang_vel_d.z() = config["command"]["wz"].as<double>();
+        }
+        if (const YAML::Node js = config["joint_space"]) {
+            js_enable_ = js["enable"] ? js["enable"].as<bool>() : js_enable_;
+            const std::string task = js["task"] ? js["task"].as<std::string>() : "a";
+            js_task_b_ = (task == "b" || task == "B");
+            const std::string mode = js["mode"] ? js["mode"].as<std::string>() : "swing";
+            js_sequence_mode_ = (mode == "sequence" || mode == "SEQUENCE" || mode == "Sequence");
+            js_locomotion_ = js["locomotion"] ? js["locomotion"].as<bool>() : js_locomotion_;
+            const std::string gain = js["gain"] ? js["gain"].as<std::string>() : "low";
+            js_high_gain_ = (gain == "high" || gain == "HIGH" || gain == "High");
+            js_move_time_ = js["move_time"] ? js["move_time"].as<double>() : js_move_time_;
+            js_forward_vx_ = js["forward_vx"] ? js["forward_vx"].as<double>() : js_forward_vx_;
+            js_locomotion_duration_ = js["locomotion_duration"] ? js["locomotion_duration"].as<double>() : js_locomotion_duration_;
+            js_amp_ = js["amplitude"] ? js["amplitude"].as<double>() : js_amp_;
+            js_kp_high_ = js["kp_high"] ? js["kp_high"].as<double>() : js_kp_high_;
+            js_kd_high_ = js["kd_high"] ? js["kd_high"].as<double>() : js_kd_high_;
+            js_kp_low_ = js["kp_low"] ? js["kp_low"].as<double>() : js_kp_low_;
+            js_kd_low_ = js["kd_low"] ? js["kd_low"].as<double>() : js_kd_low_;
+            if (js["sequence"]) {
+                js_waypoints_.clear();
+                for (const auto& wp : js["sequence"]) {
+                    Eigen::Matrix<T, g1::num_act_joint, 1> q = default_jpos_;
+                    if (wp.size() < 17) continue;
+                    for (int i = 0; i < 3; ++i) q(kTorsoJoints[static_cast<size_t>(i)]) = wp[i].as<T>();
+                    for (int i = 0; i < static_cast<int>(kArmJoints.size()); ++i) {
+                        q(kArmJoints[static_cast<size_t>(i)]) = wp[i + 3].as<T>();
+                    }
+                    js_waypoints_.push_back(q);
+                }
+            }
+            js_sequence_mode_ = js_sequence_mode_ && !js_waypoints_.empty();
         }
     } catch (const YAML::Exception& e) {
         std::cerr << "Error loading from config file: " << e.what() << std::endl;
