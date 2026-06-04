@@ -33,6 +33,19 @@ protected:
 
     RobotData robot_;
     StateMachineCtrl state_machine_;
+
+private:
+    void InitializePingpongObjects();
+    void UpdatePingpongFeedback();
+    void ApplyPingpongBallHold();
+
+    int pingpong_ball_body_id_ = -1;
+    int pingpong_ball_joint_id_ = -1;
+    int pingpong_ball_qpos_addr_ = -1;
+    int pingpong_ball_qvel_addr_ = -1;
+    int left_pingpong_hit_site_id_ = -1;
+    int right_pingpong_hit_site_id_ = -1;
+    bool pingpong_ball_hold_was_active_ = false;
 };
 
 #endif

@@ -36,16 +36,33 @@ struct RobotFeedback {
     Eigen::MatrixXd     upper_body_com_jac;
     Eigen::Quaterniond  upper_body_quat = Eigen::Quaterniond::Identity();
     Eigen::MatrixXd     upper_body_ori_jac;
-    Eigen::Vector3d     left_hand_pos = Eigen::Vector3d::Zero();
-    Eigen::Vector3d     left_hand_vel = Eigen::Vector3d::Zero();
-    Eigen::MatrixXd     left_hand_pos_jac;
-    Eigen::Vector3d     right_hand_pos = Eigen::Vector3d::Zero();
-    Eigen::Vector3d     right_hand_vel = Eigen::Vector3d::Zero();
-    Eigen::MatrixXd     right_hand_pos_jac;
-    bool                upper_body_com_valid = false;
-    bool                upper_body_ori_valid = false;
-    bool                left_hand_pos_valid = false;
-    bool                right_hand_pos_valid = false;
+	Eigen::Vector3d     left_hand_pos = Eigen::Vector3d::Zero();
+	Eigen::Vector3d     left_hand_vel = Eigen::Vector3d::Zero();
+	Eigen::MatrixXd     left_hand_pos_jac;
+	Eigen::Vector3d     right_hand_pos = Eigen::Vector3d::Zero();
+	Eigen::Vector3d     right_hand_vel = Eigen::Vector3d::Zero();
+	Eigen::MatrixXd     right_hand_pos_jac;
+    Eigen::Vector3d     pingpong_ball_pos = Eigen::Vector3d::Zero();
+    Eigen::Vector3d     pingpong_ball_vel = Eigen::Vector3d::Zero();
+    Eigen::Vector3d     left_pingpong_hit_pos = Eigen::Vector3d::Zero();
+    Eigen::Vector3d     left_pingpong_hit_vel = Eigen::Vector3d::Zero();
+    Eigen::Vector3d     left_pingpong_hit_normal = Eigen::Vector3d::UnitZ();
+    Eigen::Matrix3d     left_pingpong_hit_rot = Eigen::Matrix3d::Identity();
+    Eigen::MatrixXd     left_pingpong_hit_pos_jac;
+    Eigen::MatrixXd     left_pingpong_hit_ori_jac;
+    Eigen::Vector3d     right_pingpong_hit_pos = Eigen::Vector3d::Zero();
+    Eigen::Vector3d     right_pingpong_hit_vel = Eigen::Vector3d::Zero();
+    Eigen::Vector3d     right_pingpong_hit_normal = Eigen::Vector3d::UnitZ();
+    Eigen::Matrix3d     right_pingpong_hit_rot = Eigen::Matrix3d::Identity();
+    Eigen::MatrixXd     right_pingpong_hit_pos_jac;
+    Eigen::MatrixXd     right_pingpong_hit_ori_jac;
+	bool                upper_body_com_valid = false;
+	bool                upper_body_ori_valid = false;
+	bool                left_hand_pos_valid = false;
+	bool                right_hand_pos_valid = false;
+    bool                pingpong_ball_valid = false;
+    bool                left_pingpong_hit_valid = false;
+    bool                right_pingpong_hit_valid = false;
 
     explicit RobotFeedback(int nv = g1::nDoF)
         : qpos(Eigen::VectorXd::Zero(nv + 1)),
@@ -53,10 +70,14 @@ struct RobotFeedback {
           jpos(Eigen::VectorXd::Zero(g1::num_act_joint)),
           jvel(Eigen::VectorXd::Zero(g1::num_act_joint)),
           gravity_torq(Eigen::VectorXd::Zero(g1::num_act_joint)),
-          upper_body_com_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
-          upper_body_ori_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
-          left_hand_pos_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
-          right_hand_pos_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)) {}
+	          upper_body_com_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+	          upper_body_ori_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+	          left_hand_pos_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+	          right_hand_pos_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+              left_pingpong_hit_pos_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+              left_pingpong_hit_ori_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+              right_pingpong_hit_pos_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)),
+              right_pingpong_hit_ori_jac(Eigen::MatrixXd::Zero(3, g1::num_act_joint)) {}
 };
 
 // --- Commands & actuator outputs: motion targets + torque (not "motor struct" only) ---
@@ -69,6 +90,10 @@ struct RobotCtrl {
     Eigen::Quaterniond upper_body_quat_ref = Eigen::Quaterniond::Identity();
     Eigen::Vector3d left_hand_pos_ref = Eigen::Vector3d::Zero();
     Eigen::Vector3d right_hand_pos_ref = Eigen::Vector3d::Zero();
+    bool pingpong_hold_ball_on_racket = false;
+    int pingpong_hold_racket_side = 1; // 1: right, -1: left
+    double pingpong_ball_hold_clearance = 0.023;
+    Eigen::Vector3d pingpong_ball_release_vel = Eigen::Vector3d::Zero();
 
     Eigen::VectorXd jpos_d;
     Eigen::VectorXd jvel_d;

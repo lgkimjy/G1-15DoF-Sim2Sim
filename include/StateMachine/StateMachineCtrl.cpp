@@ -1,6 +1,7 @@
 #include "StateMachine/StateMachineCtrl.hpp"
 
 #include "StateMachine/FSM_JPosCtrl.hpp"
+#include "StateMachine/FSM_PingpongTask.hpp"
 #include "StateMachine/FSM_ROM15DOF.hpp"
 #include "StateMachine/FSM_ROM2FullOrder.hpp"
 
@@ -12,6 +13,7 @@ StateMachineCtrl::StateMachineCtrl(RobotData& robot)
     state_list_[StateList::FSM_JPosCtrl] = new FSM_JPosCtrlState<double>(robot);
     state_list_[StateList::FSM_ROM15DOF] = new FSM_ROM15DOFState<double>(robot);
     state_list_[StateList::FSM_ROM2FULL] = new FSM_ROM2FullOrderState<double>(robot);
+    state_list_[StateList::FSM_PINGPONG_TASK] = new FSM_PingpongTaskState<double>(robot);
 
     current_state_ = nullptr;
     next_state_ = nullptr;
@@ -42,7 +44,7 @@ void StateMachineCtrl::runState()
     }
 
     if (cnt == 1001) {
-        current_state_ = state_list_[StateList::FSM_ROM2FULL];
+        current_state_ = state_list_[StateList::FSM_PINGPONG_TASK];
         current_state_->onEnter();
     }
     current_state_->runNominal();

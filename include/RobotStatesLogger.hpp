@@ -123,6 +123,14 @@ private:
         addToBuffer("fbk/left_hand_vel", entry.state.fbk.left_hand_vel);
         addToBuffer("fbk/right_hand_pos", entry.state.fbk.right_hand_pos);
         addToBuffer("fbk/right_hand_vel", entry.state.fbk.right_hand_vel);
+        addToBuffer("fbk/pingpong_ball_pos", entry.state.fbk.pingpong_ball_pos);
+        addToBuffer("fbk/pingpong_ball_vel", entry.state.fbk.pingpong_ball_vel);
+        addToBuffer("fbk/left_pingpong_hit_pos", entry.state.fbk.left_pingpong_hit_pos);
+        addToBuffer("fbk/left_pingpong_hit_vel", entry.state.fbk.left_pingpong_hit_vel);
+        addToBuffer("fbk/left_pingpong_hit_normal", entry.state.fbk.left_pingpong_hit_normal);
+        addToBuffer("fbk/right_pingpong_hit_pos", entry.state.fbk.right_pingpong_hit_pos);
+        addToBuffer("fbk/right_pingpong_hit_vel", entry.state.fbk.right_pingpong_hit_vel);
+        addToBuffer("fbk/right_pingpong_hit_normal", entry.state.fbk.right_pingpong_hit_normal);
         addToBuffer("fbk/jpos", entry.state.fbk.jpos);
         addToBuffer("fbk/jvel", entry.state.fbk.jvel);
         addToBuffer("fbk/gravity_torq", entry.state.fbk.gravity_torq);
@@ -135,6 +143,10 @@ private:
         addToBuffer("ctrl/upper_body_quat_ref", entry.state.ctrl.upper_body_quat_ref.coeffs());
         addToBuffer("ctrl/left_hand_pos_ref", entry.state.ctrl.left_hand_pos_ref);
         addToBuffer("ctrl/right_hand_pos_ref", entry.state.ctrl.right_hand_pos_ref);
+        addToBuffer("ctrl/pingpong_hold_ball_on_racket", entry.state.ctrl.pingpong_hold_ball_on_racket ? 1.0 : 0.0);
+        addToBuffer("ctrl/pingpong_hold_racket_side", static_cast<double>(entry.state.ctrl.pingpong_hold_racket_side));
+        addToBuffer("ctrl/pingpong_ball_hold_clearance", entry.state.ctrl.pingpong_ball_hold_clearance);
+        addToBuffer("ctrl/pingpong_ball_release_vel", entry.state.ctrl.pingpong_ball_release_vel);
         addToBuffer("ctrl/jpos_d", entry.state.ctrl.jpos_d);
         addToBuffer("ctrl/jvel_d", entry.state.ctrl.jvel_d);
         addToBuffer("ctrl/torq_d", entry.state.ctrl.torq_d);

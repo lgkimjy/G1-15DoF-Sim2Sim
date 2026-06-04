@@ -15,6 +15,7 @@ enum StateList {
     FSM_JPosCtrl = 1,
     FSM_ROM15DOF,
     FSM_ROM2FULL,
+    FSM_PINGPONG_TASK,
     NUM_STATE
 };
 
