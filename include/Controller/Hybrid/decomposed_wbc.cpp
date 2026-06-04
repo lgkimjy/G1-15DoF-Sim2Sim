@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <qpOASES.hpp>
 
 namespace {
 double sqrtWeight(double weight)
@@ -61,7 +62,7 @@ DecomposedWBC::Solution DecomposedWBC::solve(const Eigen::MatrixXd& M,
     if (task_dim == 0 || weights_.task <= 0.0) {
         Solution solution;
         solution.solved = true;
-        solution.status = qpOASES::SUCCESSFUL_RETURN;
+        solution.status = static_cast<int>(qpOASES::SUCCESSFUL_RETURN);
         solution.qddot = qddot_ref;
         solution.tau = M * qddot_ref + h;
         return solution;
@@ -102,15 +103,17 @@ DecomposedWBC::Solution DecomposedWBC::solve(const Eigen::MatrixXd& M,
     qpOASES::QProblem qp_problem(num_decision_vars_, tau_dim_);
     qpOASES::Options options;
     options.setToMPC();
-    options.printLevel = qpOASES::PL_LOW;
+    options.printLevel = qpOASES::PL_NONE;
     options.enableEqualities = qpOASES::BT_TRUE;
     qp_problem.setOptions(options);
 
     int n_wsr = 100;
     Solution solution;
-    solution.status = qp_problem.init(H.data(), g.data(), A_eq.data(),
-                                      nullptr, nullptr, eq_bound.data(), eq_bound.data(), n_wsr);
-    solution.solved = (solution.status == qpOASES::SUCCESSFUL_RETURN && qp_problem.isSolved());
+    const qpOASES::returnValue status =
+        qp_problem.init(H.data(), g.data(), A_eq.data(),
+                        nullptr, nullptr, eq_bound.data(), eq_bound.data(), n_wsr);
+    solution.status = static_cast<int>(status);
+    solution.solved = (status == qpOASES::SUCCESSFUL_RETURN && qp_problem.isSolved());
     solution.qddot = Eigen::VectorXd::Zero(qddot_dim_);
     solution.tau = Eigen::VectorXd::Zero(tau_dim_);
 

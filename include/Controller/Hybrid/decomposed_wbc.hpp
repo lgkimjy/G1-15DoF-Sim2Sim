@@ -2,7 +2,6 @@
 #define __DECOMPOSED_WBC_HPP__
 
 #include <Eigen/Dense>
-#include <qpOASES.hpp>
 
 class DecomposedWBC {
 public:
@@ -17,7 +16,7 @@ public:
         Eigen::VectorXd qddot;
         Eigen::VectorXd tau;
         bool solved = false;
-        qpOASES::returnValue status = qpOASES::RET_QP_NOT_SOLVED;
+        int status = -1;
     };
 
     DecomposedWBC(int qddot_dim, int tau_dim);

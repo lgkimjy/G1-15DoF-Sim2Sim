@@ -1,0 +1,126 @@
+<mujoco model="pingpong_racket">
+  <compiler angle="radian"/>
+
+  <option timestep="0.001" gravity="0 0 -9.81"/>
+
+  <default>
+    <geom condim="4" margin="0.001" solref="0.002 1" solimp="0.95 0.99 0.001"/>
+    <default class="visual">
+      <geom contype="0" conaffinity="0" group="1" density="0"/>
+    </default>
+    <default class="collision">
+      <geom group="3" rgba="0 0 0 0" friction="1.4 0.08 0.002"/>
+    </default>
+  </default>
+
+  <asset>
+    <material name="rubber_red" rgba="0.82 0.05 0.04 1" specular="0.15" shininess="0.35"/>
+    <material name="rubber_black" rgba="0.015 0.012 0.01 1" specular="0.12" shininess="0.30"/>
+    <material name="wood_edge" rgba="0.78 0.54 0.30 1" specular="0.22" shininess="0.45"/>
+    <material name="neck_wood" rgba="0.64 0.40 0.20 1" specular="0.18" shininess="0.35"/>
+    <material name="grip_wood" rgba="0.50 0.30 0.16 1" specular="0.20" shininess="0.40"/>
+    <material name="grip_stripe" rgba="0.92 0.78 0.46 1" specular="0.10" shininess="0.25"/>
+    <material name="site_blue" rgba="0.1 0.45 1.0 1"/>
+  </asset>
+
+  <worldbody>
+    <body name="racket_body" pos="0 0 1">
+      <freejoint name="racket_freejoint"/>
+      <inertial pos="0 -0.032 0" mass="0.17" diaginertia="0.00045 0.00032 0.00054"/>
+
+      <!-- Collision geoms: simple convex primitives for stable ball contact. -->
+      <geom name="blade_collision" class="collision" type="cylinder" size="0.086 0.0055" pos="0 0 0"/>
+      <geom name="neck_collision" class="collision" type="box" size="0.033 0.030 0.006" pos="0 -0.070 0"/>
+      <geom name="handle_collision" class="collision" type="capsule" size="0.018" fromto="0 -0.050 0 0 -0.165 0"/>
+
+      <!-- Visual blade: wood core with red forehand rubber and black backhand rubber. -->
+      <geom name="blade_wood_core" class="visual" type="cylinder" size="0.087 0.0040" pos="0 0 0" material="wood_edge"/>
+      <geom name="forehand_rubber" class="visual" type="cylinder" size="0.084 0.0012" pos="0 0 0.0050" material="rubber_red"/>
+      <geom name="backhand_rubber" class="visual" type="cylinder" size="0.084 0.0012" pos="0 0 -0.0050" material="rubber_black"/>
+      <geom name="blade_shoulder" class="visual" type="box" size="0.035 0.024 0.005" pos="0 -0.064 0" material="neck_wood"/>
+
+      <!-- Rounded wooden handle with two raised grip scales and light center stripes. -->
+      <geom name="handle_core" class="visual" type="capsule" size="0.016" fromto="0 -0.045 0 0 -0.168 0" material="neck_wood"/>
+      <geom name="upper_grip_scale" class="visual" type="box" size="0.024 0.057 0.006" pos="0 -0.108 0.014" material="grip_wood"/>
+      <geom name="lower_grip_scale" class="visual" type="box" size="0.024 0.057 0.006" pos="0 -0.108 -0.014" material="grip_wood"/>
+      <geom name="upper_grip_stripe" class="visual" type="box" size="0.005 0.050 0.0064" pos="0 -0.108 0.0205" material="grip_stripe"/>
+      <geom name="lower_grip_stripe" class="visual" type="box" size="0.005 0.050 0.0064" pos="0 -0.108 -0.0205" material="grip_stripe"/>
+
+      <!-- Useful frames for grasping, tracking, and hitting tasks. -->
+      <site name="racket_grip_site" type="sphere" pos="0 -0.108 0" size="0.006" material="site_blue"/>
+      <site name="racket_hit_site" type="sphere" pos="0 0 0.008" size="0.006" rgba="1 1 1 0.7"/>
+      <site name="racket_tip_site" type="sphere" pos="0 0.087 0" size="0.005" rgba="0 1 0 0.8"/>
+      <site name="racket_handle_end_site" type="sphere" pos="0 -0.168 0" size="0.005" rgba="1 0.8 0 0.8"/>
+    </body>
+  </worldbody>
+</mujoco>
+
+
+
+
+
+
+<mujoco model="pingpong_racket">
+  <compiler angle="radian"/>
+
+  <option timestep="0.001" gravity="0 0 -9.81"/>
+
+  <default>
+    <geom condim="4" margin="0.001" solref="0.002 1" solimp="0.95 0.99 0.001"/>
+    <default class="visual">
+      <geom contype="0" conaffinity="0" group="1" density="0"/>
+    </default>
+    <default class="collision">
+      <geom group="3" rgba="0 0 0 0" friction="1.4 0.08 0.002"/>
+    </default>
+  </default>
+
+  <asset>
+    <material name="rubber_red" rgba="0.82 0.05 0.04 1" specular="0.15" shininess="0.35"/>
+    <material name="rubber_black" rgba="0.015 0.012 0.01 1" specular="0.12" shininess="0.30"/>
+    <material name="wood_edge" rgba="0.78 0.54 0.30 1" specular="0.22" shininess="0.45"/>
+    <material name="wood_light" rgba="0.88 0.68 0.38 1" specular="0.18" shininess="0.35"/>
+    <material name="wood_dark" rgba="0.42 0.24 0.11 1" specular="0.18" shininess="0.30"/>
+    <material name="neck_wood" rgba="0.64 0.40 0.20 1" specular="0.18" shininess="0.35"/>
+    <material name="grip_wood" rgba="0.55 0.32 0.15 1" specular="0.20" shininess="0.40"/>
+    <material name="grip_stripe" rgba="0.93 0.78 0.45 1" specular="0.10" shininess="0.25"/>
+    <material name="grip_dark" rgba="0.30 0.16 0.07 1" specular="0.16" shininess="0.30"/>
+  </asset>
+
+  <worldbody>
+    <body name="racket_body" pos="0 0 1">
+      <freejoint name="racket_freejoint"/>
+      <inertial pos="0 -0.032 0" mass="0.17" diaginertia="0.00045 0.00032 0.00054"/>
+
+      <!-- Collision geoms: simple convex primitives for stable ball contact. -->
+      <geom name="blade_collision" class="collision" type="cylinder" size="0.086 0.0055" pos="0 0 0"/>
+      <geom name="neck_collision" class="collision" type="box" size="0.033 0.030 0.006" pos="0 -0.070 0"/>
+      <geom name="handle_collision" class="collision" type="capsule" size="0.018" fromto="0 -0.050 0 0 -0.165 0"/>
+
+      <!-- Visual blade: wood core with raised rubber sheets and a visible laminated rim. -->
+      <geom name="blade_wood_core" class="visual" type="cylinder" size="0.088 0.0045" pos="0 0 0" material="wood_edge"/>
+      <geom name="forehand_rubber" class="visual" type="cylinder" size="0.0835 0.0011" pos="0 0 0.0056" material="rubber_red"/>
+      <geom name="backhand_rubber" class="visual" type="cylinder" size="0.0835 0.0011" pos="0 0 -0.0056" material="rubber_black"/>
+      <geom name="blade_top_veneer" class="visual" type="cylinder" size="0.0865 0.00045" pos="0 0 0.0037" material="wood_light"/>
+      <geom name="blade_bottom_veneer" class="visual" type="cylinder" size="0.0865 0.00045" pos="0 0 -0.0037" material="wood_dark"/>
+      <geom name="blade_shoulder" class="visual" type="ellipsoid" size="0.042 0.026 0.006" pos="0 -0.066 0" material="neck_wood"/>
+
+      <!-- Rounded laminated handle with convex grip scales and a darker end cap. -->
+      <geom name="handle_spine" class="visual" type="capsule" size="0.018" fromto="0 -0.052 0 0 -0.176 0" material="neck_wood"/>
+      <geom name="handle_collar" class="visual" type="ellipsoid" size="0.030 0.014 0.014" pos="0 -0.061 0" material="wood_dark"/>
+      <geom name="upper_grip_scale" class="visual" type="ellipsoid" size="0.026 0.066 0.008" pos="0 -0.121 0.016" material="grip_wood"/>
+      <geom name="lower_grip_scale" class="visual" type="ellipsoid" size="0.026 0.066 0.008" pos="0 -0.121 -0.016" material="grip_wood"/>
+      <geom name="upper_grip_stripe" class="visual" type="box" size="0.0045 0.052 0.0012" pos="0 -0.121 0.0245" material="grip_stripe"/>
+      <geom name="lower_grip_stripe" class="visual" type="box" size="0.0045 0.052 0.0012" pos="0 -0.121 -0.0245" material="grip_stripe"/>
+      <geom name="upper_left_groove" class="visual" type="box" size="0.0022 0.047 0.0010" pos="-0.017 -0.121 0.0240" material="grip_dark"/>
+      <geom name="upper_right_groove" class="visual" type="box" size="0.0022 0.047 0.0010" pos="0.017 -0.121 0.0240" material="grip_dark"/>
+      <geom name="handle_end_cap" class="visual" type="ellipsoid" size="0.026 0.010 0.018" pos="0 -0.181 0" material="grip_dark"/>
+
+      <!-- Useful frames for grasping, tracking, and hitting tasks. -->
+      <site name="racket_grip_site" type="sphere" pos="0 -0.108 0" size="0.001" rgba="0.1 0.45 1.0 0"/>
+      <site name="racket_hit_site" type="sphere" pos="0 0 0.008" size="0.001" rgba="1 1 1 0"/>
+      <site name="racket_tip_site" type="sphere" pos="0 0.087 0" size="0.001" rgba="0 1 0 0"/>
+      <site name="racket_handle_end_site" type="sphere" pos="0 -0.168 0" size="0.001" rgba="1 0.8 0 0"/>
+    </body>
+  </worldbody>
+</mujoco>

@@ -62,10 +62,19 @@ namespace g1_full_order
         22, 23, 24, 25, 26, 27, 28
     };
 
-    inline constexpr std::string_view scene = "model/G1/scene.xml";
-    inline constexpr std::string_view model_xml = "model/G1/g1_29dof_rev_1_0.xml";
+    // inline constexpr std::string_view scene = "model/G1/scene.xml";
+    // inline constexpr std::string_view model_xml = "model/G1/g1_29dof_rev_1_0.xml";
     inline constexpr std::string_view inference_model_xml = g1_reduced_order::model_xml;
-    inline constexpr std::string_view model_urdf = "model/G1/g1_29dof_rev_1_0.urdf";
+    // inline constexpr std::string_view model_urdf = "model/G1/g1_29dof_rev_1_0.urdf";
+    
+    // inline constexpr std::string_view scene = "model/G1_modified/scene_pingpong.xml";
+    // inline constexpr std::string_view model_xml = "model/G1_modified/g1_29dof_pingpong.xml";
+    // inline constexpr std::string_view model_urdf = "model/G1_modified/g1_29dof_pingpong.urdf";
+
+    inline constexpr std::string_view scene = "model/G1_modified/scene_sphere.xml";
+    inline constexpr std::string_view model_xml = "model/G1_modified/g1_29dof_sphere.xml";
+    inline constexpr std::string_view model_urdf = "model/G1_modified/g1_29dof_sphere.urdf";
+
 
     inline constexpr std::array<std::string_view, num_act_joint> joint_names = {
         "left_hip_pitch_joint",

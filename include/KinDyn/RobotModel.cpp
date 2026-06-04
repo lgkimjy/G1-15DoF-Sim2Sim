@@ -98,13 +98,12 @@ void RobotModel<T>::printModelInfo()
 template <typename T>
 void RobotModel<T>::setState(Eigen::VectorXd xi_quat, Eigen::VectorXd xidot)
 {
-    // MuJoCo, (https://mujoco.readthedocs.io/en/stable/overview.html)
-    //   nq : position (x, y, z) w.r.t {I} frame + quat(w, x, y, z)
-    //   nv : linear velocity (vx, vy, vz) w.r.t {I} frame + angular velocity (wx, wy, wz) w.r.t {B} frame
-    // Pinocchio, 
-    //   position (x, y, z) w.r.t {I} frame + quat(x, y, z, w)
-    //   linear velocity (vx, vy, vz) w.r.t {B} frame + angular velocity (wx, wy, wz) w.r.t {B} frame -> still not sure about this
-    //   but I will compute all in {I} frame
+    // MuJoCo free joint:
+    //   qpos = world position + quat(w, x, y, z)
+    //   qvel = world linear velocity + body-local angular velocity
+    // Pinocchio free-flyer:
+    //   q    = world position + quat(x, y, z, w)
+    //   v    = body-local linear velocity + body-local angular velocity
 
     // Position vector of floating base body w.r.t. {I}
     p_B_ = xi_quat.segment(0, 3);  // Eigen::Vector3d base_position = data_.oMi[1].translation();
@@ -126,11 +125,10 @@ void RobotModel<T>::setState(Eigen::VectorXd xi_quat, Eigen::VectorXd xidot)
     
     // Linear velocity of floating base body expressed in {I}
     pdot_B_ = xidot.segment(0, 3);  
-    // R_B_.transpose() * pdot_B_; // {I} -> {B}
 
     // Angular velocity of floating base body expressed in {B}
-    omega_B_ = xidot.segment(3, 3);
-    varphi_B_ = R_B_.transpose() * omega_B_; // Convert angular velocity from {I} to {B}
+    varphi_B_ = xidot.segment(3, 3);
+    omega_B_ = R_B_ * varphi_B_;
 
     for (int i = 0; i < nj_; i++) {
         jpos_[i] = xi_quat[7 + i];
@@ -138,9 +136,8 @@ void RobotModel<T>::setState(Eigen::VectorXd xi_quat, Eigen::VectorXd xidot)
     }
 
     xi_quat_.segment(0, 3) = p_B_; // {I}
-    xidot_.segment(0, 3) = pdot_B_; // {I}
-    xidot_.segment(3, 3) = omega_B_; // {I}
-    // xidot_.segment(3, 3) = varphi_B_; // {B}
+    xidot_.segment(0, 3) = R_B_.transpose() * pdot_B_; // {I} -> {B}
+    xidot_.segment(3, 3) = 0.5 * varphi_B_; // {B}, matched to MuJoCo quaternion integration
     for(int i = 0; i < nj_; i++) {
         xi_quat_[7+i] = jpos_[i];
         xidot_[6+i] = jvel_[i];
@@ -402,8 +399,14 @@ bool RobotModel<T>::computeUpperBodyKinDyn(const Eigen::VectorXd& xi_quat,
         right_hand_kin_ready_ = true;
     }
 
+    pinocchio::crba(model_, data_, xi_quat_);
+    M_mat_ = data_.M;
+    M_mat_.template triangularView<Eigen::StrictlyLower>() =
+        M_mat_.transpose().template triangularView<Eigen::StrictlyLower>();
     pinocchio::computeGeneralizedGravity(model_, data_, xi_quat_);
     g_vec_ = data_.g;
+    pinocchio::nonLinearEffects(model_, data_, xi_quat_, xidot_);
+    nle_ = data_.nle;
     gravity_torq_ = g_vec_;
     return true;
 }

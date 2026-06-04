@@ -1,4 +1,5 @@
 #include "FSM_ROM2FullOrder.hpp"
+#include "Controller/Hybrid/decomposed_wbc.hpp"
 #include "Utils/MathUtil.h"
 
 #include <algorithm>
@@ -50,18 +51,20 @@ constexpr std::array<int, 17> kIkJointIndices = {
     15, 16, 17, 18, 19, 20, 21,  // left shoulder pitch/roll/yaw + elbow
     22, 23, 24, 25, 26, 27, 28   // right shoulder pitch/roll/yaw + elbow
 };
+constexpr int kFloatingBaseDof = 6;
 constexpr int kIkDof = static_cast<int>(kIkJointIndices.size());
+constexpr int kIkSolveDof = kFloatingBaseDof + kIkDof;
 const Eigen::Vector3d kFallbackTorsoComLocal(0.046665935, 0.003256103, 0.192284379);
 const Eigen::Vector3d kVirtualTorsoOrientationLimit(0.52, 0.52, 2.618);
 constexpr double kPi = 3.14159265358979323846;
 constexpr std::array<double, kIkDof> kIkJointLower = {
     -2.618, -0.52, -0.52,
-    -0.75, -0.75, -1.00, -0.60, -1.0, -1.0, -1.0,
-    -0.75, -0.75, -1.00, -0.60, -1.0, -1.0, -1.0};
+    -5.75, -5.75, -5.00, -5.60, -5.0, -5.0, -5.0,
+    -5.75, -5.75, -5.00, -5.60, -5.0, -5.0, -5.0};
 constexpr std::array<double, kIkDof> kIkJointUpper = {
     2.618, 0.52, 0.52,
-    1.20, 0.80, 1.00, 1.20, 1.0, 1.0, 1.0,
-    1.20, 0.75, 1.00, 1.20, 1.0, 1.0, 1.0};
+    5.20, 5.80, 5.00, 5.20, 5.0, 5.0, 5.0,
+    5.20, 5.75, 5.00, 5.20, 5.0, 5.0, 5.0};
 constexpr std::array<double, kIkDof> kIkJointMobility = {
     1.00, 1.00, 1.00,
     1.00, 1.00, 1.0, 1.0, 1.0, 1.0, 1.0,
@@ -152,15 +155,6 @@ Eigen::Vector3d worldXyCircleOffset(double radius, double phase)
         0.0);
 }
 
-double smoothUnit(double value, double zero_at, double one_at)
-{
-    if (one_at <= zero_at) {
-        return value >= one_at ? 1.0 : 0.0;
-    }
-    const double x = std::clamp((value - zero_at) / (one_at - zero_at), 0.0, 1.0);
-    return x * x * (3.0 - 2.0 * x);
-}
-
 Eigen::MatrixXd weightedDampedPseudoInverse(
     const Eigen::MatrixXd& J,
     const Eigen::MatrixXd& mobility,
@@ -204,6 +198,13 @@ void FSM_ROM2FullOrderState<T>::onEnter()
 
     const std::string config_file = CMAKE_SOURCE_DIR "/config/fsm_RoM2FullOrder_config.yaml";
     readConfig(config_file);
+    upper_body_wbc_ = std::make_unique<DecomposedWBC>(kIkDof, kIkDof);
+    DecomposedWBC::Weights wbc_weights;
+    wbc_weights.task = upper_body_wbc_task_weight_;
+    wbc_weights.qddot_ref = upper_body_wbc_qddot_ref_weight_;
+    wbc_weights.tau = upper_body_wbc_tau_weight_;
+    wbc_weights.regularization = upper_body_wbc_regularization_;
+    upper_body_wbc_->setWeights(wbc_weights);
     loop_count_ = 0;
     policy_to_robot_ = robot_data_->policy.policy_to_robot;
     if (policy_to_robot_.empty()) {
@@ -715,20 +716,31 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         robot_data_->ctrl.upper_body_quat_ref = yawOnlyQuaternion(base_q);
     }
 
-    Eigen::MatrixXd J_com(3, kIkDof);
-    Eigen::MatrixXd J_ori(3, kIkDof);
-    Eigen::MatrixXd J_left_hand(3, kIkDof);
-    Eigen::MatrixXd J_right_hand(3, kIkDof);
+    Eigen::MatrixXd J_com(3, kIkSolveDof);
+    Eigen::MatrixXd J_ori(3, kIkSolveDof);
+    Eigen::MatrixXd J_left_hand(3, kIkSolveDof);
+    Eigen::MatrixXd J_right_hand(3, kIkSolveDof);
     Eigen::VectorXd q_ik = Eigen::VectorXd::Zero(kIkDof);
     Eigen::VectorXd q_default_ik = Eigen::VectorXd::Zero(kIkDof);
+    Eigen::VectorXd qvel_solve = Eigen::VectorXd::Zero(kIkSolveDof);
+    J_com.leftCols(kFloatingBaseDof) =
+        robot_model_->J_upper_body_com_.leftCols(kFloatingBaseDof);
+    J_ori.leftCols(kFloatingBaseDof) =
+        robot_model_->J_upper_body_ori_.leftCols(kFloatingBaseDof);
+    J_left_hand.leftCols(kFloatingBaseDof) =
+        robot_model_->J_left_hand_pos_.leftCols(kFloatingBaseDof);
+    J_right_hand.leftCols(kFloatingBaseDof) =
+        robot_model_->J_right_hand_pos_.leftCols(kFloatingBaseDof);
+    qvel_solve.head(kFloatingBaseDof) = robot_model_->xidot_.head(kFloatingBaseDof);
     for (int i = 0; i < kIkDof; ++i) {
         const int joint = kIkJointIndices[static_cast<size_t>(i)];
-        J_com.col(i) = robot_data_->fbk.upper_body_com_jac.col(joint);
-        J_ori.col(i) = robot_data_->fbk.upper_body_ori_jac.col(joint);
-        J_left_hand.col(i) = robot_data_->fbk.left_hand_pos_jac.col(joint);
-        J_right_hand.col(i) = robot_data_->fbk.right_hand_pos_jac.col(joint);
+        J_com.col(kFloatingBaseDof + i) = robot_model_->J_upper_body_com_.col(joint + kFloatingBaseDof);
+        J_ori.col(kFloatingBaseDof + i) = robot_model_->J_upper_body_ori_.col(joint + kFloatingBaseDof);
+        J_left_hand.col(kFloatingBaseDof + i) = robot_model_->J_left_hand_pos_.col(joint + kFloatingBaseDof);
+        J_right_hand.col(kFloatingBaseDof + i) = robot_model_->J_right_hand_pos_.col(joint + kFloatingBaseDof);
         q_ik(i) = robot_data_->fbk.jpos(joint);
         q_default_ik(i) = default_jpos_(joint);
+        qvel_solve(kFloatingBaseDof + i) = robot_model_->xidot_(joint + kFloatingBaseDof);
     }
 
     if (!upper_body_com_ref_filter_initialized_ || !allFinite(upper_body_com_ref_filtered_)) {
@@ -743,8 +755,12 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
     robot_data_->ctrl.upper_body_com_ref_filtered = upper_body_com_ref_filtered_;
     robot_data_->ctrl.upper_body_com_ref_lpf_alpha = upper_body_com_ref_lpf_alpha_;
 
-    const Eigen::Vector3d pos_err = upper_body_com_gain_ * (upper_body_com_ref_filtered_ - robot_data_->fbk.upper_body_com);
-    const Eigen::Vector3d ori_err = upper_body_orientation_gain_ * orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
+    const Eigen::Vector3d pos_err =
+        upper_body_com_gain_ * (upper_body_com_ref_filtered_ - robot_data_->fbk.upper_body_com);
+    const Eigen::Vector3d ori_err =
+        upper_body_orientation_gain_ * orientationErrorWorld(
+            robot_data_->ctrl.upper_body_quat_ref,
+            robot_data_->fbk.upper_body_quat);
     last_pos_err_ = pos_err;
     last_ori_err_ = ori_err;
 
@@ -758,60 +774,81 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
     const Eigen::Vector3d pitch_axis_world = q_ref * Eigen::Vector3d::UnitY();
     const Eigen::Vector3d yaw_axis_world = q_ref * Eigen::Vector3d::UnitZ();
 
-    Eigen::MatrixXd mobility = Eigen::MatrixXd::Zero(kIkDof, kIkDof);
+    Eigen::MatrixXd mobility = Eigen::MatrixXd::Zero(kIkSolveDof, kIkSolveDof);
     for (int i = 0; i < kIkDof; ++i) {
-        mobility(i, i) = kIkJointMobility[static_cast<size_t>(i)];
+        mobility(kFloatingBaseDof + i, kFloatingBaseDof + i) = kIkJointMobility[static_cast<size_t>(i)];
     }
 
     auto solveTask = [&](const Eigen::MatrixXd& J_task,
                          const Eigen::VectorXd& err_task,
                          const Eigen::VectorXd& dq_current,
-                         const Eigen::MatrixXd& N_current) {
+                         const Eigen::MatrixXd& N_current,
+                         const Eigen::MatrixXd& task_mobility) {
         const Eigen::MatrixXd J_task_N = J_task * N_current;
         const Eigen::MatrixXd J_task_N_pinv =
-            weightedDampedPseudoInverse(J_task_N, mobility, upper_body_ik_damping_);
+            weightedDampedPseudoInverse(J_task_N, task_mobility, upper_body_ik_damping_);
         const Eigen::VectorXd residual = (err_task - J_task * dq_current).eval();
         const Eigen::MatrixXd projected_pinv = (N_current * J_task_N_pinv).eval();
         return (projected_pinv * residual).eval();
     };
 
     auto updateNullspace = [&](const Eigen::MatrixXd& J_task,
-                               const Eigen::MatrixXd& N_current) {
+                               const Eigen::MatrixXd& N_current,
+                               const Eigen::MatrixXd& task_mobility) {
         const Eigen::MatrixXd J_task_N = J_task * N_current;
         const Eigen::MatrixXd J_task_N_pinv =
-            weightedDampedPseudoInverse(J_task_N, mobility, upper_body_ik_damping_);
+            weightedDampedPseudoInverse(J_task_N, task_mobility, upper_body_ik_damping_);
         const Eigen::MatrixXd task_projector =
-            (Eigen::MatrixXd::Identity(kIkDof, kIkDof) - (J_task_N_pinv * J_task_N).eval()).eval();
+            (Eigen::MatrixXd::Identity(kIkSolveDof, kIkSolveDof) - (J_task_N_pinv * J_task_N).eval()).eval();
         return (N_current * task_projector).eval();
     };
 
-    // Task priority: torso pitch -> upper-body CoM -> torso roll/yaw -> hand circles -> upper-body posture.
-    // Project orientation onto the yaw-aligned torso axes so "pitch" is not the fixed world-Y axis.
-    Eigen::MatrixXd J_pitch(1, kIkDof);
+    auto controlledVelocity = [&](const Eigen::MatrixXd& J_task,
+                                  const Eigen::MatrixXd& task_mobility) {
+        Eigen::VectorXd vel = Eigen::VectorXd::Zero(J_task.rows());
+        for (int i = 0; i < kIkSolveDof; ++i) {
+            if (task_mobility(i, i) > 1.0e-12) {
+                vel.noalias() += J_task.col(i) * qvel_solve(i);
+            }
+        }
+        return vel;
+    };
+
+    auto compensateUncontrolledVelocity = [&](const Eigen::MatrixXd& J_task,
+                                              const Eigen::VectorXd& desired_task_vel,
+                                              const Eigen::MatrixXd& task_mobility) {
+        return (desired_task_vel - (J_task * qvel_solve - controlledVelocity(J_task, task_mobility))).eval();
+    };
+
+    const Eigen::MatrixXd I_ik = Eigen::MatrixXd::Identity(kIkSolveDof, kIkSolveDof);
+    const Eigen::VectorXd dq_zero = Eigen::VectorXd::Zero(kIkSolveDof);
+
+    // Task priority: torso pitch -> upper-body CoM -> torso roll/yaw -> hands -> posture.
+    Eigen::MatrixXd J_pitch(1, kIkSolveDof);
     J_pitch.row(0) = pitch_axis_world.transpose() * J_ori;
     Eigen::VectorXd pitch_err(1);
     pitch_err << pitch_axis_world.dot(ori_err);
+    pitch_err = compensateUncontrolledVelocity(J_pitch, pitch_err, mobility);
 
-    Eigen::MatrixXd J_roll_yaw(2, kIkDof);
+    const Eigen::VectorXd dq_pitch = solveTask(J_pitch, pitch_err, dq_zero, I_ik, mobility);
+    const Eigen::MatrixXd N_pitch = updateNullspace(J_pitch, I_ik, mobility);
+
+    const Eigen::VectorXd com_err = compensateUncontrolledVelocity(J_com, pos_err, mobility);
+    const Eigen::VectorXd dq_com = solveTask(J_com, com_err, dq_pitch, N_pitch, mobility);
+    const Eigen::MatrixXd N_com = updateNullspace(J_com, N_pitch, mobility);
+
+    Eigen::MatrixXd J_roll_yaw(2, kIkSolveDof);
     J_roll_yaw.row(0) = roll_axis_world.transpose() * J_ori;
     J_roll_yaw.row(1) = yaw_axis_world.transpose() * J_ori;
     Eigen::VectorXd roll_yaw_err(2);
     roll_yaw_err << roll_axis_world.dot(ori_err), yaw_axis_world.dot(ori_err);
-
-    const Eigen::MatrixXd I_ik = Eigen::MatrixXd::Identity(kIkDof, kIkDof);
-    const Eigen::VectorXd dq_zero = Eigen::VectorXd::Zero(kIkDof);
-
-    const Eigen::VectorXd dq_pitch = solveTask(J_pitch, pitch_err, dq_zero, I_ik);
-    const Eigen::MatrixXd N_pitch = updateNullspace(J_pitch, I_ik);
-
-    const Eigen::VectorXd dq_com = solveTask(J_com, pos_err, dq_pitch, N_pitch);
-    const Eigen::MatrixXd N_com = updateNullspace(J_com, N_pitch);
+    roll_yaw_err = compensateUncontrolledVelocity(J_roll_yaw, roll_yaw_err, mobility);
 
     const Eigen::VectorXd dq_pitch_com = dq_pitch + dq_com;
-    const Eigen::VectorXd dq_roll_yaw = solveTask(J_roll_yaw, roll_yaw_err, dq_pitch_com, N_com);
-    const Eigen::MatrixXd N_roll_yaw = updateNullspace(J_roll_yaw, N_com);
+    const Eigen::VectorXd dq_roll_yaw = solveTask(J_roll_yaw, roll_yaw_err, dq_pitch_com, N_com, mobility);
+    const Eigen::MatrixXd N_roll_yaw = updateNullspace(J_roll_yaw, N_com, mobility);
 
-    Eigen::VectorXd dq_hands = Eigen::VectorXd::Zero(kIkDof);
+    Eigen::VectorXd dq_hands = Eigen::VectorXd::Zero(kIkSolveDof);
     Eigen::MatrixXd N_hands = N_roll_yaw;
     last_left_hand_err_.setZero();
     last_right_hand_err_.setZero();
@@ -851,35 +888,48 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
     }
 
     if (hand_task_rows > 0) {
-        Eigen::MatrixXd J_hands(hand_task_rows, kIkDof);
+        Eigen::MatrixXd J_hands(hand_task_rows, kIkSolveDof);
         Eigen::VectorXd hand_err(hand_task_rows);
         int row = 0;
         if (use_left_hand_task) {
-            J_hands.block(row, 0, 3, kIkDof) = J_left_hand;
+            J_hands.block(row, 0, 3, kIkSolveDof) = J_left_hand;
             hand_err.segment<3>(row) = last_left_hand_err_;
             row += 3;
         }
         if (use_right_hand_task) {
-            J_hands.block(row, 0, 3, kIkDof) = J_right_hand;
+            J_hands.block(row, 0, 3, kIkSolveDof) = J_right_hand;
             hand_err.segment<3>(row) = last_right_hand_err_;
         }
 
-        const Eigen::VectorXd dq_before_hands = dq_pitch_com + dq_roll_yaw;
-        dq_hands = solveTask(J_hands, hand_err, dq_before_hands, N_roll_yaw);
-        N_hands = updateNullspace(J_hands, N_roll_yaw);
+        hand_err = compensateUncontrolledVelocity(J_hands, hand_err, mobility);
+        row = 0;
+        if (use_left_hand_task) {
+            last_left_hand_err_ = hand_err.segment<3>(row);
+            row += 3;
+        }
+        if (use_right_hand_task) {
+            last_right_hand_err_ = hand_err.segment<3>(row);
+        }
+
+        dq_hands = solveTask(J_hands, hand_err, dq_pitch_com + dq_roll_yaw, N_roll_yaw, mobility);
+        N_hands = updateNullspace(J_hands, N_roll_yaw, mobility);
     }
 
-    Eigen::VectorXd dq_posture = Eigen::VectorXd::Zero(kIkDof);
+    Eigen::VectorXd dq_posture = Eigen::VectorXd::Zero(kIkSolveDof);
     if (upper_body_posture_gain_ > 0.0) {
-        dq_posture = N_hands * (upper_body_posture_gain_ * (q_default_ik - q_ik));
+        Eigen::VectorXd posture_cmd = Eigen::VectorXd::Zero(kIkSolveDof);
+        posture_cmd.segment(kFloatingBaseDof, kIkDof) =
+            upper_body_posture_gain_ * (q_default_ik - q_ik);
+        dq_posture = N_hands * posture_cmd;
     }
 
     const Eigen::VectorXd dq_primary = dq_pitch + dq_com;
     const Eigen::VectorXd dq_secondary = dq_roll_yaw + dq_hands + dq_posture;
+    const Eigen::VectorXd dq_total_solve = dq_primary + dq_secondary;
 
-    const Eigen::VectorXd dq_primary_applied = limitNorm(dq_primary, 0.85 * upper_body_max_delta_norm_);
-    const Eigen::VectorXd dq_secondary_applied = limitNorm(dq_secondary, 0.50 * upper_body_max_delta_norm_);
-    Eigen::VectorXd dq_limited = limitNorm(dq_primary_applied + dq_secondary_applied, upper_body_max_delta_norm_);
+    // solveTask returns joint velocities; integrate the controllable upper-body part once.
+    Eigen::VectorXd dq_limited =
+        limitNorm(kControlDt * dq_total_solve.segment(kFloatingBaseDof, kIkDof), upper_body_max_delta_norm_);
     for (int i = 0; i < kIkDof; ++i) {
         dq_limited(i) = std::clamp(
             dq_limited(i),
@@ -887,18 +937,7 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
             kIkJointMaxStep[static_cast<size_t>(i)]);
     }
 
-    const Eigen::Vector3d gravity_b = base_q.inverse() * Eigen::Vector3d(0.0, 0.0, -1.0);
-    const double uprightness = std::clamp(-gravity_b.z(), -1.0, 1.0);
-    const double base_tilt = std::acos(uprightness);
-    const double height_scale = smoothUnit(robot_data_->fbk.p_B.z(), upper_body_min_base_height_, upper_body_full_base_height_);
-    const double tilt_scale = 1.0 - smoothUnit(base_tilt, upper_body_safe_tilt_, upper_body_max_tilt_);
-    const double action_scale = 1.0 - smoothUnit(raw_action_.norm(), upper_body_raw_action_soft_limit_, upper_body_raw_action_hard_limit_);
-    const double stability_scale = std::clamp(height_scale * tilt_scale * action_scale, 0.0, 1.0);
-    const Eigen::VectorXd dq_return = limitNorm(q_default_ik - q_ik, upper_body_max_delta_norm_);
-    // const Eigen::VectorXd dq = stability_scale * dq_limited + (1.0 - stability_scale) * dq_return;
-    // const Eigen::VectorXd dq = stability_scale * (dq_primary + dq_secondary) + (1.0 - stability_scale) * dq_return;
-    // const Eigen::VectorXd dq = dq_limited;
-    const Eigen::VectorXd dq = dq_primary + dq_secondary;
+    const Eigen::VectorXd dq = dq_limited;
 
     Eigen::VectorXd q_target_ik = ik_joint_target_;
     if (q_target_ik.size() != kIkDof || !allFinite(q_target_ik)) {
@@ -907,8 +946,8 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
     }
     q_target_ik += dq;
 
-    last_dq_primary_ = dq_primary;
-    last_dq_secondary_ = dq_secondary;
+    last_dq_primary_ = kControlDt * dq_primary.segment(kFloatingBaseDof, kIkDof);
+    last_dq_secondary_ = kControlDt * dq_secondary.segment(kFloatingBaseDof, kIkDof);
     last_dq_total_ = dq;
     ik_joint_target_ = q_target_ik;
     for (int i = 0; i < kIkDof; ++i) {
@@ -923,6 +962,235 @@ void FSM_ROM2FullOrderState<T>::applyUpperBodyNullspaceIk(const Eigen::VectorXd&
         const int joint = kIkJointIndices[static_cast<size_t>(i)];
         robot_data_->ctrl.jpos_d(joint) = ik_joint_target_(i);
     }
+}
+
+template <typename T>
+void FSM_ROM2FullOrderState<T>::applyUpperBodyWbcTorque()
+{
+    if (!upper_body_wbc_enabled_ || !upper_body_wbc_ || !kin_dyn_ready_ || !robot_model_) {
+        return;
+    }
+    if (robot_model_->M_mat_.rows() != robot_model_->nv_ ||
+        robot_model_->M_mat_.cols() != robot_model_->nv_ ||
+        robot_model_->nle_.size() != robot_model_->nv_) {
+        return;
+    }
+
+    Eigen::MatrixXd M = Eigen::MatrixXd::Zero(kIkDof, kIkDof);
+    Eigen::VectorXd h = Eigen::VectorXd::Zero(kIkDof);
+    Eigen::VectorXd qdot = Eigen::VectorXd::Zero(kIkDof);
+    Eigen::VectorXd qddot_ref = Eigen::VectorXd::Zero(kIkDof);
+    for (int i = 0; i < kIkDof; ++i) {
+        const int joint_i = kIkJointIndices[static_cast<size_t>(i)];
+        const int vi = joint_i + kFloatingBaseDof;
+        h(i) = robot_model_->nle_(vi);
+        qdot(i) = robot_model_->xidot_(vi);
+        qddot_ref(i) =
+            upper_body_wbc_posture_kp_ * (default_jpos_(joint_i) - robot_data_->fbk.jpos(joint_i))
+            - upper_body_wbc_posture_kd_ * qdot(i);
+        for (int j = 0; j < kIkDof; ++j) {
+            const int joint_j = kIkJointIndices[static_cast<size_t>(j)];
+            M(i, j) = robot_model_->M_mat_(vi, joint_j + kFloatingBaseDof);
+        }
+    }
+
+    constexpr int kMaxTaskRows = 1 + 3 + 2 + 3 + 3;
+    Eigen::MatrixXd J_task = Eigen::MatrixXd::Zero(kMaxTaskRows, kIkDof);
+    Eigen::VectorXd xddot_d = Eigen::VectorXd::Zero(kMaxTaskRows);
+    int task_row = 0;
+
+    auto appendTask = [&](const Eigen::MatrixXd& J,
+                          const Eigen::VectorXd& xddot,
+                          double scale) {
+        if (J.rows() == 0 || scale <= 0.0) {
+            return;
+        }
+        const int rows = static_cast<int>(J.rows());
+        J_task.block(task_row, 0, rows, kIkDof) = scale * J;
+        xddot_d.segment(task_row, rows) = scale * xddot;
+        task_row += rows;
+    };
+
+    auto upperColumns = [&](const Eigen::MatrixXd& J_full) {
+        Eigen::MatrixXd J_upper(J_full.rows(), kIkDof);
+        for (int i = 0; i < kIkDof; ++i) {
+            const int joint = kIkJointIndices[static_cast<size_t>(i)];
+            J_upper.col(i) = J_full.col(joint + kFloatingBaseDof);
+        }
+        return J_upper;
+    };
+
+    Eigen::Quaterniond q_ref = robot_data_->ctrl.upper_body_quat_ref;
+    if (q_ref.norm() < 1.0e-9) {
+        q_ref = Eigen::Quaterniond::Identity();
+    } else {
+        q_ref.normalize();
+    }
+    const Eigen::Vector3d roll_axis_world = q_ref * Eigen::Vector3d::UnitX();
+    const Eigen::Vector3d pitch_axis_world = q_ref * Eigen::Vector3d::UnitY();
+    const Eigen::Vector3d yaw_axis_world = q_ref * Eigen::Vector3d::UnitZ();
+
+    const Eigen::Vector3d ori_err =
+        orientationErrorWorld(robot_data_->ctrl.upper_body_quat_ref, robot_data_->fbk.upper_body_quat);
+    const Eigen::Vector3d ori_vel = robot_model_->J_upper_body_ori_ * robot_model_->xidot_;
+    const Eigen::MatrixXd J_ori_upper = upperColumns(robot_model_->J_upper_body_ori_);
+
+    Eigen::MatrixXd J_pitch(1, kIkDof);
+    J_pitch.row(0) = pitch_axis_world.transpose() * J_ori_upper;
+    Eigen::VectorXd pitch_xddot(1);
+    pitch_xddot << upper_body_wbc_ori_kp_ * pitch_axis_world.dot(ori_err)
+                   - upper_body_wbc_ori_kd_ * pitch_axis_world.dot(ori_vel);
+    appendTask(J_pitch, pitch_xddot, 1.0);
+
+    const Eigen::MatrixXd J_com_upper = upperColumns(robot_model_->J_upper_body_com_);
+    const Eigen::Vector3d com_xddot =
+        upper_body_wbc_com_kp_ * (upper_body_com_ref_filtered_ - robot_data_->fbk.upper_body_com)
+        - upper_body_wbc_com_kd_ * robot_data_->fbk.upper_body_com_vel;
+    appendTask(J_com_upper, com_xddot, 1.0);
+
+    Eigen::MatrixXd J_roll_yaw(2, kIkDof);
+    J_roll_yaw.row(0) = roll_axis_world.transpose() * J_ori_upper;
+    J_roll_yaw.row(1) = yaw_axis_world.transpose() * J_ori_upper;
+    Eigen::VectorXd roll_yaw_xddot(2);
+    roll_yaw_xddot << upper_body_wbc_ori_kp_ * roll_axis_world.dot(ori_err)
+                       - upper_body_wbc_ori_kd_ * roll_axis_world.dot(ori_vel),
+                      upper_body_wbc_ori_kp_ * yaw_axis_world.dot(ori_err)
+                       - upper_body_wbc_ori_kd_ * yaw_axis_world.dot(ori_vel);
+    appendTask(J_roll_yaw, roll_yaw_xddot, 1.0);
+
+    if (left_hand_task_enabled_ && robot_data_->fbk.left_hand_pos_valid) {
+        const Eigen::MatrixXd J_left_upper = upperColumns(robot_model_->J_left_hand_pos_);
+        const Eigen::Vector3d left_xddot =
+            upper_body_wbc_hand_kp_ * (robot_data_->ctrl.left_hand_pos_ref - robot_data_->fbk.left_hand_pos)
+            - upper_body_wbc_hand_kd_ * robot_data_->fbk.left_hand_vel;
+        appendTask(J_left_upper, left_xddot, 1.0);
+    }
+
+    if (right_hand_task_enabled_ && robot_data_->fbk.right_hand_pos_valid) {
+        const Eigen::MatrixXd J_right_upper = upperColumns(robot_model_->J_right_hand_pos_);
+        const Eigen::Vector3d right_xddot =
+            upper_body_wbc_hand_kp_ * (robot_data_->ctrl.right_hand_pos_ref - robot_data_->fbk.right_hand_pos)
+            - upper_body_wbc_hand_kd_ * robot_data_->fbk.right_hand_vel;
+        appendTask(J_right_upper, right_xddot, 1.0);
+    }
+
+    Eigen::MatrixXd J_used = J_task.topRows(task_row);
+    Eigen::VectorXd xddot_used = xddot_d.head(task_row);
+    Eigen::MatrixXd Jdot_used = Eigen::MatrixXd::Zero(task_row, kIkDof);
+
+    if (!allFinite(M) || !allFinite(h) || !allFinite(qdot) ||
+        !allFinite(qddot_ref) || !allFinite(J_used) || !allFinite(xddot_used)) {
+        return;
+    }
+
+    const DecomposedWBC::Solution solution =
+        upper_body_wbc_->solve(M, h, J_used, Jdot_used, qdot, xddot_used, qddot_ref);
+    if (!solution.solved || !allFinite(solution.tau)) {
+        return;
+    }
+
+    for (int i = 0; i < kIkDof; ++i) {
+        const int joint = kIkJointIndices[static_cast<size_t>(i)];
+        robot_data_->ctrl.torq_d(joint) = solution.tau(i);
+        // robot_data_->ctrl.jpos_d(joint) = robot_data_->fbk.jpos(joint);
+        // robot_data_->ctrl.jvel_d(joint) = robot_data_->fbk.jvel(joint);
+    }
+}
+template <typename T>
+void FSM_ROM2FullOrderState<T>::applyBodyTwistCommand(const Eigen::VectorXd& action)
+{
+    (void)action;
+
+    if (!robot_data_) {
+        return;
+    }
+
+    static const FSM_ROM2FullOrderState<T>* owner = nullptr;
+    static bool target_initialized = false;
+    static Eigen::Vector3d target_pos_w = Eigen::Vector3d::Zero();
+    static double target_yaw_w = 0.0;
+
+    auto wrapToPi = [](double x) {
+        return std::atan2(std::sin(x), std::cos(x));
+    };
+
+    auto yawFromQuat = [](const Eigen::Quaterniond& q_raw) {
+        Eigen::Quaterniond q = q_raw;
+        if (q.norm() < 1.0e-9) {
+            return 0.0;
+        }
+        q.normalize();
+        const Eigen::Matrix3d R = q.toRotationMatrix();
+        return std::atan2(R(1, 0), R(0, 0));
+    };
+
+    const Eigen::Vector3d pos_w = robot_data_->fbk.p_B;
+    const Eigen::Vector3d vel_w = robot_data_->fbk.pdot_B;
+    const double yaw_w = yawFromQuat(robot_data_->fbk.quat_B);
+
+    if (!allFinite(pos_w) || !allFinite(vel_w) || !std::isfinite(yaw_w)) {
+        robot_data_->ctrl.lin_vel_d.setZero();
+        robot_data_->ctrl.ang_vel_d.setZero();
+        return;
+    }
+
+    // First call after entering this state: hold current world pose.
+    if (owner != this || !target_initialized || this->state_time <= 1.0e-9) {
+        owner = this;
+        target_initialized = true;
+        target_pos_w = pos_w;
+        target_yaw_w = yaw_w;
+    }
+
+    constexpr double kPosKp = 1.0;
+    constexpr double kVelKd = 0.25;
+    constexpr double kYawKp = 1.5;
+    constexpr double kYawKd = 0.20;
+
+    constexpr double kMaxLinVel = 0.35;
+    constexpr double kMaxYawRate = 0.8;
+
+    constexpr double kPosDeadband = 0.015;
+    constexpr double kYawDeadband = 0.03;
+
+    Eigen::Vector2d pos_err_w = target_pos_w.head<2>() - pos_w.head<2>();
+    const Eigen::Vector2d vel_xy_w = vel_w.head<2>();
+
+    if (pos_err_w.norm() < kPosDeadband) {
+        pos_err_w.setZero();
+    }
+
+    Eigen::Vector2d lin_cmd_w = kPosKp * pos_err_w - kVelKd * vel_xy_w;
+
+    const double lin_norm = lin_cmd_w.norm();
+    if (lin_norm > kMaxLinVel && lin_norm > 1.0e-9) {
+        lin_cmd_w *= kMaxLinVel / lin_norm;
+    }
+
+    double yaw_err = wrapToPi(target_yaw_w - yaw_w);
+    if (std::abs(yaw_err) < kYawDeadband) {
+        yaw_err = 0.0;
+    }
+
+    const double yaw_rate_w = robot_data_->fbk.omega_B.z();
+    double wz_cmd = kYawKp * yaw_err - kYawKd * yaw_rate_w;
+    wz_cmd = std::clamp(wz_cmd, -kMaxYawRate, kMaxYawRate);
+
+    // Policy command is body-frame linear velocity.
+    const double c = std::cos(yaw_w);
+    const double s = std::sin(yaw_w);
+
+    Eigen::Vector2d lin_cmd_b;
+    lin_cmd_b.x() =  c * lin_cmd_w.x() + s * lin_cmd_w.y();
+    lin_cmd_b.y() = -s * lin_cmd_w.x() + c * lin_cmd_w.y();
+
+    robot_data_->ctrl.lin_vel_d.x() = lin_cmd_b.x();
+    robot_data_->ctrl.lin_vel_d.y() = lin_cmd_b.y();
+    robot_data_->ctrl.lin_vel_d.z() = 0.0;
+
+    robot_data_->ctrl.ang_vel_d.x() = 0.0;
+    robot_data_->ctrl.ang_vel_d.y() = 0.0;
+    robot_data_->ctrl.ang_vel_d.z() = wz_cmd;
 }
 
 template <typename T>
@@ -951,6 +1219,7 @@ template <typename T>
 void FSM_ROM2FullOrderState<T>::updateCommand()
 {
     updateJointSpaceCommand();
+    // applyBodyTwistCommand(clipped_action_);
     if (loop_count_ % std::max(1, robot_data_->policy.policy_decimation) == 0) {
         updateObservation();
         updateAction();
@@ -976,6 +1245,7 @@ void FSM_ROM2FullOrderState<T>::updateCommand()
     for (int i = kUpperBodyFirstJointIndex; i < robot_data_->ctrl.torq_d.size(); ++i) {
         robot_data_->ctrl.torq_d(i) += robot_data_->fbk.gravity_torq(i);
     }
+    applyUpperBodyWbcTorque();
     ++loop_count_;
 }
 
@@ -1081,30 +1351,46 @@ void FSM_ROM2FullOrderState<T>::updateVisualization()
             robot_data_->fbk.left_hand_pos,
             0.018, {0.0f, 0.7f, 1.0f, 0.85f}
         );
+        viz_->pushTrail("ROM2Full/left_hand_traj",
+            robot_data_->fbk.left_hand_pos,
+            500, 5, {0.0f, 0.7f, 1.0f, 0.85f}
+        );
         viz_->sphere("ROM2Full/left_hand_ref",
             robot_data_->ctrl.left_hand_pos_ref,
             0.016, {1.0f, 0.4f, 0.9f, 0.85f}
         );
-        viz_->line("ROM2Full/left_hand_error",
-            robot_data_->fbk.left_hand_pos,
+        viz_->pushTrail("ROM2Full/left_hand_ref_traj",
             robot_data_->ctrl.left_hand_pos_ref,
-            0.003, {1.0f, 0.4f, 0.9f, 0.75f}
+            500, 5, {1.0f, 0.4f, 0.9f, 0.85f}
         );
+        // viz_->line("ROM2Full/left_hand_error",
+        //     robot_data_->fbk.left_hand_pos,
+        //     robot_data_->ctrl.left_hand_pos_ref,
+        //     0.003, {1.0f, 0.4f, 0.9f, 0.75f}
+        // );
     }
     if (robot_data_->fbk.right_hand_pos_valid) {
         viz_->sphere("ROM2Full/right_hand",
             robot_data_->fbk.right_hand_pos,
             0.018, {0.0f, 0.4f, 1.0f, 0.85f}
         );
+        viz_->pushTrail("ROM2Full/right_hand_traj",
+            robot_data_->fbk.right_hand_pos,
+            500, 5, {0.0f, 0.4f, 1.0f, 0.85f}
+        );
         viz_->sphere("ROM2Full/right_hand_ref",
             robot_data_->ctrl.right_hand_pos_ref,
             0.016, {1.0f, 0.9f, 0.0f, 0.85f}
         );
-        viz_->line("ROM2Full/right_hand_error",
-            robot_data_->fbk.right_hand_pos,
+        viz_->pushTrail("ROM2Full/right_hand_ref_traj",
             robot_data_->ctrl.right_hand_pos_ref,
-            0.003, {1.0f, 0.9f, 0.0f, 0.75f}
+            500, 5, {1.0f, 0.9f, 0.0f, 0.85f}
         );
+        // viz_->line("ROM2Full/right_hand_error",
+        //     robot_data_->fbk.right_hand_pos,
+        //     robot_data_->ctrl.right_hand_pos_ref,
+        //     0.003, {1.0f, 0.9f, 0.0f, 0.75f}
+        // );
     }
 
     const Eigen::Vector3d cmd_b(
@@ -1251,16 +1537,22 @@ void FSM_ROM2FullOrderState<T>::readConfig(std::string config_file)
             }
             if (ik["damping"]) upper_body_ik_damping_ = ik["damping"].as<double>();
             if (ik["max_delta_norm"]) upper_body_max_delta_norm_ = ik["max_delta_norm"].as<double>();
-            if (ik["min_base_height"]) upper_body_min_base_height_ = ik["min_base_height"].as<double>();
-            if (ik["full_base_height"]) upper_body_full_base_height_ = ik["full_base_height"].as<double>();
-            if (ik["safe_tilt"]) upper_body_safe_tilt_ = ik["safe_tilt"].as<double>();
-            if (ik["max_tilt"]) upper_body_max_tilt_ = ik["max_tilt"].as<double>();
-            if (ik["raw_action_soft_limit"]) {
-                upper_body_raw_action_soft_limit_ = ik["raw_action_soft_limit"].as<double>();
-            }
-            if (ik["raw_action_hard_limit"]) {
-                upper_body_raw_action_hard_limit_ = ik["raw_action_hard_limit"].as<double>();
-            }
+        }
+        if (config["upper_body_wbc"]) {
+            const YAML::Node wbc = config["upper_body_wbc"];
+            if (wbc["enabled"]) upper_body_wbc_enabled_ = wbc["enabled"].as<bool>();
+            if (wbc["task_weight"]) upper_body_wbc_task_weight_ = wbc["task_weight"].as<double>();
+            if (wbc["qddot_ref_weight"]) upper_body_wbc_qddot_ref_weight_ = wbc["qddot_ref_weight"].as<double>();
+            if (wbc["tau_weight"]) upper_body_wbc_tau_weight_ = wbc["tau_weight"].as<double>();
+            if (wbc["regularization"]) upper_body_wbc_regularization_ = wbc["regularization"].as<double>();
+            if (wbc["com_kp"]) upper_body_wbc_com_kp_ = wbc["com_kp"].as<double>();
+            if (wbc["com_kd"]) upper_body_wbc_com_kd_ = wbc["com_kd"].as<double>();
+            if (wbc["ori_kp"]) upper_body_wbc_ori_kp_ = wbc["ori_kp"].as<double>();
+            if (wbc["ori_kd"]) upper_body_wbc_ori_kd_ = wbc["ori_kd"].as<double>();
+            if (wbc["hand_kp"]) upper_body_wbc_hand_kp_ = wbc["hand_kp"].as<double>();
+            if (wbc["hand_kd"]) upper_body_wbc_hand_kd_ = wbc["hand_kd"].as<double>();
+            if (wbc["posture_kp"]) upper_body_wbc_posture_kp_ = wbc["posture_kp"].as<double>();
+            if (wbc["posture_kd"]) upper_body_wbc_posture_kd_ = wbc["posture_kd"].as<double>();
         }
         if (config["virtual_torso"]) {
             const YAML::Node torso = config["virtual_torso"];

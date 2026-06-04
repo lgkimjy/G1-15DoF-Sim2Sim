@@ -19,6 +19,8 @@
 
 #include "Controller/OnnxParser/OnnxPolicy.hpp"
 
+class DecomposedWBC;
+
 using namespace g1;
 
 template <typename T>
@@ -87,12 +89,19 @@ private:
     double right_hand_circle_dt_ = 0.001;
     double upper_body_ik_damping_ = 1.0e-4;
     double upper_body_max_delta_norm_ = 10;
-    double upper_body_min_base_height_ = 0.70;
-    double upper_body_full_base_height_ = 0.78;
-    double upper_body_safe_tilt_ = 0.25;
-    double upper_body_max_tilt_ = 0.65;
-    double upper_body_raw_action_soft_limit_ = 20.0;
-    double upper_body_raw_action_hard_limit_ = 80.0;
+    bool upper_body_wbc_enabled_ = true;
+    double upper_body_wbc_task_weight_ = 1.0;
+    double upper_body_wbc_qddot_ref_weight_ = 0.02;
+    double upper_body_wbc_tau_weight_ = 1.0e-5;
+    double upper_body_wbc_regularization_ = 1.0e-8;
+    double upper_body_wbc_com_kp_ = 250.0;
+    double upper_body_wbc_com_kd_ = 35.0;
+    double upper_body_wbc_ori_kp_ = 120.0;
+    double upper_body_wbc_ori_kd_ = 18.0;
+    double upper_body_wbc_hand_kp_ = 180.0;
+    double upper_body_wbc_hand_kd_ = 24.0;
+    double upper_body_wbc_posture_kp_ = 12.0;
+    double upper_body_wbc_posture_kd_ = 2.0;
     double virtual_torso_orientation_scale_ = 1.0;
     bool reference_base_yaw_only_ = true;
     int debug_print_every_ = 0;
@@ -130,6 +139,7 @@ private:
     std::array<int, g1_reduced_order::num_act_joint> ref_action_qpos_addr_{};
 
     std::unique_ptr<RobotModel<T>> robot_model_;
+    std::unique_ptr<DecomposedWBC> upper_body_wbc_;
     bool kin_dyn_ready_ = false;
 
     Eigen::VectorXd makeObservation() const;
@@ -137,6 +147,8 @@ private:
     void updateAction();
     void applyPolicyAction(const Eigen::VectorXd& action);
     void applyUpperBodyNullspaceIk(const Eigen::VectorXd& action);
+    void applyUpperBodyWbcTorque();
+    void applyBodyTwistCommand(const Eigen::VectorXd& action);
     void updateJointSpaceCommand();
     void updateJointSpacePlanner();
     void updateUppJointPDCtrl();

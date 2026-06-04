@@ -25,6 +25,16 @@ set(MUJOCO_BUILD_SIMULATE ON CACHE BOOL "Build MuJoCo simulate library" FORCE)
 set(MUJOCO_BUILD_TESTS OFF CACHE BOOL "Build MuJoCo tests" FORCE)
 add_subdirectory("${TEMPLATE_MUJOCO_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/mujoco")
 
+set(QPOASES_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include/3rd-parties/qpOASES")
+if(NOT EXISTS "${QPOASES_SOURCE_DIR}/CMakeLists.txt")
+  message(FATAL_ERROR
+    "qpOASES source tree not found.\n"
+    "Expected it at include/3rd-parties/qpOASES")
+endif()
+set(QPOASES_BUILD_EXAMPLES OFF CACHE BOOL "Build qpOASES examples" FORCE)
+set(QPOASES_AVOID_LA_NAMING_CONFLICTS OFF CACHE BOOL "Avoid BLAS/LAPACK naming conflicts" FORCE)
+add_subdirectory("${QPOASES_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/qpOASES")
+
 find_package(Threads REQUIRED)
 find_package(Eigen3 REQUIRED)
 find_package(HDF5 REQUIRED COMPONENTS C HL CXX)
@@ -46,11 +56,13 @@ add_executable(G1_Sim2Sim
   include/StateMachine/StateMachineCtrl.cpp
   include/Interface/MuJoCo/SimulationInterface.cpp
   include/Controller/OnnxParser/OnnxPolicy.cpp
+  include/Controller/Hybrid/decomposed_wbc.cpp
   ${FSM_SOURCES}
 )
 
 target_include_directories(G1_Sim2Sim PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${QPOASES_SOURCE_DIR}/include"
   "${TEMPLATE_MUJOCO_SOURCE_DIR}/simulate"
   "${TEMPLATE_MUJOCO_SOURCE_DIR}/sample"
   ${HDF5_INCLUDE_DIRS}
@@ -62,6 +74,7 @@ target_link_libraries(G1_Sim2Sim PRIVATE
   pinocchio::pinocchio
   mujoco_template_simulate
   onnxruntime::onnxruntime 
+  qpOASES
   mujoco::mujoco
   glfw
   Threads::Threads
