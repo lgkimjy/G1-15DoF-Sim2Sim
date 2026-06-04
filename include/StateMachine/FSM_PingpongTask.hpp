@@ -54,6 +54,9 @@ private:
     bool initializeReferenceModel();
     bool updateReferenceFromAction(const Eigen::VectorXd& action);
     void updateUpperBodyReferences();
+    void updateOneHandPingpongReference(const Eigen::Vector3d& home_pos,
+                                        Eigen::Vector3d& pos_ref,
+                                        Eigen::Vector3d& normal_ref);
     void applyUpperBodyWbcTorque();
     void updateAppliedActionObservation(const Eigen::VectorXd& action);
     std::string resolvePolicyPath(const std::string& raw_path, const std::string& config_file) const;
@@ -101,6 +104,7 @@ private:
     Eigen::Vector3d right_racket_tip_axis_ref_ = Eigen::Vector3d::UnitX();
     bool right_racket_anchor_initialized_ = false;
     bool right_racket_balance_active_ = false;
+    bool right_racket_task_active_ = false;
     bool racket_balance_follow_upper_body_com_ = true;
     double racket_balance_ball_pos_gain_ = 0.6;
     double racket_balance_ball_vel_gain_ = 0.08;
@@ -119,6 +123,38 @@ private:
     double racket_balance_capture_radius_ = 0.12;
     double racket_balance_capture_height_min_ = -0.02;
     double racket_balance_capture_height_max_ = 0.14;
+    double racket_balance_racket_normal_task_scale_ = -1.0;
+
+    bool one_hand_pingpong_enabled_ = false;
+    double one_hand_pingpong_start_delay_ = 0.02;
+    double one_hand_pingpong_target_apex_height_ = 0.12;
+    double one_hand_pingpong_contact_clearance_ = 0.023;
+    double one_hand_pingpong_min_prediction_time_ = 0.04;
+    double one_hand_pingpong_max_prediction_time_ = 0.75;
+    double one_hand_pingpong_max_xy_offset_ = 0.06;
+    double one_hand_pingpong_stroke_height_ = 0.040;
+    double one_hand_pingpong_apex_error_stroke_gain_ = 0.04;
+    double one_hand_pingpong_max_stroke_height_ = 0.060;
+    double one_hand_pingpong_stroke_duration_ = 0.22;
+    double one_hand_pingpong_stroke_lead_time_ = 0.12;
+    double one_hand_pingpong_stroke_refractory_ = 0.36;
+    double one_hand_pingpong_trigger_height_min_ = 0.0;
+    double one_hand_pingpong_trigger_height_max_ = 0.075;
+    double one_hand_pingpong_trigger_down_vel_ = -0.08;
+    double one_hand_pingpong_surface_height_min_ = 0.012;
+    double one_hand_pingpong_surface_height_max_ = 0.045;
+    double one_hand_pingpong_surface_capture_radius_ = 0.075;
+    double one_hand_pingpong_prediction_capture_radius_ = 0.10;
+    double one_hand_pingpong_surface_velocity_lead_time_ = 0.10;
+    double one_hand_pingpong_tilt_pos_gain_ = 0.25;
+    double one_hand_pingpong_tilt_vel_gain_ = 0.02;
+    double one_hand_pingpong_max_tilt_ = 0.10;
+    bool one_hand_pingpong_prediction_valid_ = false;
+    bool one_hand_pingpong_stroke_active_ = false;
+    double one_hand_pingpong_stroke_start_time_ = -1.0;
+    double one_hand_pingpong_last_stroke_time_ = -1.0;
+    Eigen::Vector3d one_hand_pingpong_contact_ref_ = Eigen::Vector3d::Zero();
+    Eigen::Vector3d one_hand_pingpong_apex_ref_ = Eigen::Vector3d::Zero();
 
     bool upper_body_wbc_enabled_ = true;
     double upper_body_wbc_task_weight_ = 1.0;

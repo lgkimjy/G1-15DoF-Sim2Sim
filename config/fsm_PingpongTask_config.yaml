@@ -34,18 +34,45 @@ racket_balance:
   tilt_vel_gain: 12.0
   pos_kp: 4200.0
   pos_kd: 95.0
-  normal_kp: 420.0
-  normal_kd: 46.0
+  normal_kp: 900.0
+  normal_kd: 95.0
   max_xy_offset: 0.105
   max_tilt: 0.55
-  tip_axis_weight: 0.55
-  follow_upper_body_com: true
-  racket_task_scale: 4.5
-  com_task_scale: 0.02
+  tip_axis_weight: 0.05
+  follow_upper_body_com: false
+  racket_task_scale: 2.5
+  racket_normal_task_scale: 14.0
+  com_task_scale: 0.01
   torso_ori_task_scale: 0.08
   capture_radius: 0.20
   capture_height_min: -0.015
   capture_height_max: 0.18
+
+one_hand_pingpong:
+  enabled: true
+  start_delay: 0.02
+  target_apex_height: 0.12
+  contact_clearance: 0.023
+  min_prediction_time: 0.04
+  max_prediction_time: 0.75
+  max_xy_offset: 0.065
+  stroke_height: 0.040
+  apex_error_stroke_gain: 0.04
+  max_stroke_height: 0.060
+  stroke_duration: 0.22
+  stroke_lead_time: 0.12
+  stroke_refractory: 0.36
+  trigger_height_min: 0.0
+  trigger_height_max: 0.075
+  trigger_down_vel: -0.08
+  surface_height_min: 0.012
+  surface_height_max: 0.090
+  surface_capture_radius: 0.090
+  prediction_capture_radius: 0.120
+  surface_velocity_lead_time: 0.0
+  tilt_pos_gain: 2.0
+  tilt_vel_gain: 0.25
+  max_tilt: 0.18
 
 upper_body_wbc:
   enabled: true
@@ -107,11 +134,11 @@ ball_prediction:
   radius: 0.020
   horizon: 1.0
   dt: 0.03
-  show_prediction: false
+  show_prediction: true
 
 ball_hold:
   enabled_on_enter: true
   racket: right
   clearance: 0.023
   release_velocity: [0.0, 0.0, 0.0]
-  duration: 1.0
+  duration: 1.3

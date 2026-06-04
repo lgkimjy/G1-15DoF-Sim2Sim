@@ -3,6 +3,7 @@
 #include <Eigen/Dense>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace pingpong
@@ -81,6 +82,49 @@ public:
             points.push_back(predict(start_time + dt * i).pos);
         }
         return points;
+    }
+
+    bool predictTimeAtHeight(double query_time,
+                             double target_z,
+                             double min_dt,
+                             double max_dt,
+                             double& hit_time) const
+    {
+        if (!state_.valid || max_dt < min_dt) {
+            return false;
+        }
+
+        const BallState state_at_query = predict(query_time);
+        const double a = 0.5 * gravity_.z();
+        const double b = state_at_query.vel.z();
+        const double c = state_at_query.pos.z() - target_z;
+
+        std::vector<double> candidates;
+        if (std::abs(a) < 1.0e-9) {
+            if (std::abs(b) > 1.0e-9) {
+                candidates.push_back(-c / b);
+            }
+        } else {
+            const double discriminant = b * b - 4.0 * a * c;
+            if (discriminant >= 0.0) {
+                const double sqrt_disc = std::sqrt(discriminant);
+                candidates.push_back((-b - sqrt_disc) / (2.0 * a));
+                candidates.push_back((-b + sqrt_disc) / (2.0 * a));
+            }
+        }
+
+        std::sort(candidates.begin(), candidates.end());
+        for (const double dt_candidate : candidates) {
+            if (dt_candidate < min_dt || dt_candidate > max_dt) {
+                continue;
+            }
+            const double vz = state_at_query.vel.z() + gravity_.z() * dt_candidate;
+            if (vz <= 0.0) {
+                hit_time = query_time + dt_candidate;
+                return true;
+            }
+        }
+        return false;
     }
 
     const BallState& state() const { return state_; }

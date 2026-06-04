@@ -15,6 +15,7 @@ namespace
 {
 constexpr int kPolicyActionDim = static_cast<int>(g1_reduced_order::num_act_joint);
 constexpr double kControlDt = 0.001;
+constexpr double kPi = 3.14159265358979323846;
 constexpr int kFloatingBaseDof = 6;
 constexpr int kUpperBodyFirstJointIndex = 12;
 constexpr std::array<int, 12> kLegPolicySlots = {0, 1, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14};
@@ -232,10 +233,17 @@ void FSM_PingpongTaskState<T>::onEnter()
     right_racket_pos_ref_.setZero();
     right_racket_normal_ref_ = Eigen::Vector3d::UnitZ();
     right_racket_tip_axis_ref_ = Eigen::Vector3d::UnitX();
+    one_hand_pingpong_prediction_valid_ = false;
+    one_hand_pingpong_stroke_active_ = false;
+    one_hand_pingpong_stroke_start_time_ = -1.0;
+    one_hand_pingpong_last_stroke_time_ = -1.0;
+    one_hand_pingpong_contact_ref_.setZero();
+    one_hand_pingpong_apex_ref_.setZero();
     left_hand_anchor_initialized_ = false;
     right_hand_anchor_initialized_ = false;
     right_racket_anchor_initialized_ = false;
     right_racket_balance_active_ = false;
+    right_racket_task_active_ = false;
     current_ball_pos_.setZero();
     current_ball_vel_.setZero();
     current_ball_valid_ = false;
@@ -374,6 +382,10 @@ void FSM_PingpongTaskState<T>::readConfig(const std::string& config_file)
                 racket_balance_follow_upper_body_com_ = balance["follow_upper_body_com"].as<bool>();
             }
             if (balance["racket_task_scale"]) racket_balance_racket_task_scale_ = balance["racket_task_scale"].as<double>();
+            if (balance["racket_normal_task_scale"]) {
+                racket_balance_racket_normal_task_scale_ =
+                    balance["racket_normal_task_scale"].as<double>();
+            }
             if (balance["com_task_scale"]) racket_balance_com_task_scale_ = balance["com_task_scale"].as<double>();
             if (balance["torso_ori_task_scale"]) {
                 racket_balance_torso_ori_task_scale_ = balance["torso_ori_task_scale"].as<double>();
@@ -384,6 +396,96 @@ void FSM_PingpongTaskState<T>::readConfig(const std::string& config_file)
             }
             if (balance["capture_height_max"]) {
                 racket_balance_capture_height_max_ = balance["capture_height_max"].as<double>();
+            }
+        }
+        if (const YAML::Node one_hand = yaml_node["one_hand_pingpong"]) {
+            if (one_hand["enabled"]) one_hand_pingpong_enabled_ = one_hand["enabled"].as<bool>();
+            if (one_hand["start_delay"]) {
+                one_hand_pingpong_start_delay_ = std::max(0.0, one_hand["start_delay"].as<double>());
+            }
+            if (one_hand["target_apex_height"]) {
+                one_hand_pingpong_target_apex_height_ =
+                    std::max(0.02, one_hand["target_apex_height"].as<double>());
+            }
+            if (one_hand["contact_clearance"]) {
+                one_hand_pingpong_contact_clearance_ =
+                    std::max(0.0, one_hand["contact_clearance"].as<double>());
+            }
+            if (one_hand["min_prediction_time"]) {
+                one_hand_pingpong_min_prediction_time_ =
+                    std::max(0.0, one_hand["min_prediction_time"].as<double>());
+            }
+            if (one_hand["max_prediction_time"]) {
+                one_hand_pingpong_max_prediction_time_ =
+                    std::max(one_hand_pingpong_min_prediction_time_,
+                             one_hand["max_prediction_time"].as<double>());
+            }
+            if (one_hand["max_xy_offset"]) {
+                one_hand_pingpong_max_xy_offset_ =
+                    std::max(0.0, one_hand["max_xy_offset"].as<double>());
+            }
+            if (one_hand["stroke_height"]) {
+                one_hand_pingpong_stroke_height_ =
+                    std::max(0.0, one_hand["stroke_height"].as<double>());
+            }
+            if (one_hand["apex_error_stroke_gain"]) {
+                one_hand_pingpong_apex_error_stroke_gain_ =
+                    std::max(0.0, one_hand["apex_error_stroke_gain"].as<double>());
+            }
+            if (one_hand["max_stroke_height"]) {
+                one_hand_pingpong_max_stroke_height_ =
+                    std::max(one_hand_pingpong_stroke_height_,
+                             one_hand["max_stroke_height"].as<double>());
+            }
+            if (one_hand["stroke_duration"]) {
+                one_hand_pingpong_stroke_duration_ =
+                    std::max(1.0e-3, one_hand["stroke_duration"].as<double>());
+            }
+            if (one_hand["stroke_lead_time"]) {
+                one_hand_pingpong_stroke_lead_time_ =
+                    std::max(0.0, one_hand["stroke_lead_time"].as<double>());
+            }
+            if (one_hand["stroke_refractory"]) {
+                one_hand_pingpong_stroke_refractory_ =
+                    std::max(0.0, one_hand["stroke_refractory"].as<double>());
+            }
+            if (one_hand["trigger_height_min"]) {
+                one_hand_pingpong_trigger_height_min_ = one_hand["trigger_height_min"].as<double>();
+            }
+            if (one_hand["trigger_height_max"]) {
+                one_hand_pingpong_trigger_height_max_ = one_hand["trigger_height_max"].as<double>();
+            }
+            if (one_hand["trigger_down_vel"]) {
+                one_hand_pingpong_trigger_down_vel_ = one_hand["trigger_down_vel"].as<double>();
+            }
+            if (one_hand["surface_height_min"]) {
+                one_hand_pingpong_surface_height_min_ = one_hand["surface_height_min"].as<double>();
+            }
+            if (one_hand["surface_height_max"]) {
+                one_hand_pingpong_surface_height_max_ =
+                    std::max(one_hand_pingpong_surface_height_min_,
+                             one_hand["surface_height_max"].as<double>());
+            }
+            if (one_hand["surface_capture_radius"]) {
+                one_hand_pingpong_surface_capture_radius_ =
+                    std::max(0.0, one_hand["surface_capture_radius"].as<double>());
+            }
+            if (one_hand["prediction_capture_radius"]) {
+                one_hand_pingpong_prediction_capture_radius_ =
+                    std::max(0.0, one_hand["prediction_capture_radius"].as<double>());
+            }
+            if (one_hand["surface_velocity_lead_time"]) {
+                one_hand_pingpong_surface_velocity_lead_time_ =
+                    std::max(0.0, one_hand["surface_velocity_lead_time"].as<double>());
+            }
+            if (one_hand["tilt_pos_gain"]) {
+                one_hand_pingpong_tilt_pos_gain_ = one_hand["tilt_pos_gain"].as<double>();
+            }
+            if (one_hand["tilt_vel_gain"]) {
+                one_hand_pingpong_tilt_vel_gain_ = one_hand["tilt_vel_gain"].as<double>();
+            }
+            if (one_hand["max_tilt"]) {
+                one_hand_pingpong_max_tilt_ = std::max(0.0, one_hand["max_tilt"].as<double>());
             }
         }
         if (const YAML::Node ik = yaml_node["upper_body_ik"]) {
@@ -799,8 +901,10 @@ void FSM_PingpongTaskState<T>::updateUpperBodyReferences()
     }
 
     right_racket_balance_active_ = false;
+    right_racket_task_active_ = false;
 
     if (robot_data_->fbk.right_pingpong_hit_valid) {
+        const bool hold_ball_active = robot_data_->ctrl.pingpong_hold_ball_on_racket;
         Eigen::Quaterniond base_yaw_quat = yawOnlyQuaternion(robot_data_->fbk.quat_B);
         Eigen::Matrix3d base_yaw_R = base_yaw_quat.toRotationMatrix();
 
@@ -824,7 +928,12 @@ void FSM_PingpongTaskState<T>::updateUpperBodyReferences()
         }
         Eigen::Vector3d normal_ref = Eigen::Vector3d::UnitZ();
 
-        if (racket_balance_enabled_ && current_ball_valid_) {
+        if (one_hand_pingpong_enabled_) {
+            const Eigen::Vector3d home_pos = pos_ref;
+            updateOneHandPingpongReference(home_pos, pos_ref, normal_ref);
+            right_racket_balance_active_ = one_hand_pingpong_prediction_valid_;
+            right_racket_task_active_ = hold_ball_active || right_racket_balance_active_;
+        } else if (racket_balance_enabled_ && current_ball_valid_) {
             Eigen::Vector3d racket_normal = robot_data_->fbk.right_pingpong_hit_normal;
             if (racket_normal.norm() < 1.0e-9) {
                 racket_normal = Eigen::Vector3d::UnitZ();
@@ -840,6 +949,7 @@ void FSM_PingpongTaskState<T>::updateUpperBodyReferences()
                 ball_height <= racket_balance_capture_height_max_;
 
             right_racket_balance_active_ = ball_in_capture_region;
+            right_racket_task_active_ = hold_ball_active || ball_in_capture_region;
 
             if (ball_in_capture_region) {
                 const Eigen::Vector3d ball_vel_rel =
@@ -861,12 +971,156 @@ void FSM_PingpongTaskState<T>::updateUpperBodyReferences()
                 normal_ref = normalizedOr(Eigen::Vector3d::UnitZ() + normal_tangent,
                                           Eigen::Vector3d::UnitZ());
             }
+        } else {
+            right_racket_task_active_ = hold_ball_active;
         }
 
         right_racket_pos_ref_ = pos_ref;
         right_racket_normal_ref_ = normal_ref;
         right_racket_tip_axis_ref_ = tip_axis_ref;
     }
+}
+
+template <typename T>
+void FSM_PingpongTaskState<T>::updateOneHandPingpongReference(const Eigen::Vector3d& home_pos,
+                                                              Eigen::Vector3d& pos_ref,
+                                                              Eigen::Vector3d& normal_ref)
+{
+    one_hand_pingpong_prediction_valid_ = false;
+    if (!current_ball_valid_ || !robot_data_->fbk.right_pingpong_hit_valid) {
+        return;
+    }
+    if (robot_data_->ctrl.pingpong_hold_ball_on_racket) {
+        return;
+    }
+    if (hold_ball_on_enter_ && hold_ball_duration_ >= 0.0 &&
+        this->state_time < hold_ball_duration_ + one_hand_pingpong_start_delay_) {
+        return;
+    }
+
+    const Eigen::Vector3d racket_pos = robot_data_->fbk.right_pingpong_hit_pos;
+    Eigen::Vector3d racket_normal = robot_data_->fbk.right_pingpong_hit_normal;
+    if (racket_normal.norm() < 1.0e-9) {
+        racket_normal = Eigen::Vector3d::UnitZ();
+    } else {
+        racket_normal.normalize();
+    }
+
+    const double contact_z = home_pos.z() + one_hand_pingpong_contact_clearance_;
+    const Eigen::Vector3d ball_rel = current_ball_pos_ - racket_pos;
+    const double ball_height = ball_rel.dot(racket_normal);
+    const Eigen::Vector3d ball_rel_tangent = ball_rel - ball_height * racket_normal;
+    const double ball_normal_vel =
+        (current_ball_vel_ - robot_data_->fbk.right_pingpong_hit_vel).dot(racket_normal);
+    const bool ball_on_surface =
+        ball_rel_tangent.norm() <= one_hand_pingpong_surface_capture_radius_ &&
+        ball_height >= one_hand_pingpong_surface_height_min_ &&
+        ball_height <= one_hand_pingpong_surface_height_max_;
+    const bool ball_near_contact =
+        ball_height >= one_hand_pingpong_trigger_height_min_ &&
+        ball_height <= one_hand_pingpong_trigger_height_max_ &&
+        ball_normal_vel <= one_hand_pingpong_trigger_down_vel_;
+
+    double contact_time = this->state_time + one_hand_pingpong_max_prediction_time_;
+    bool contact_time_valid = ball_estimator_.predictTimeAtHeight(
+        this->state_time,
+        contact_z,
+        one_hand_pingpong_min_prediction_time_,
+        one_hand_pingpong_max_prediction_time_,
+        contact_time);
+
+    if (!contact_time_valid && !ball_near_contact && !ball_on_surface) {
+        return;
+    }
+
+    pingpong::BallState predicted_contact =
+        contact_time_valid ? ball_estimator_.predict(contact_time) : ball_estimator_.state();
+    if (ball_on_surface || !contact_time_valid) {
+        predicted_contact.pos = current_ball_pos_;
+        predicted_contact.vel = current_ball_vel_;
+        predicted_contact.time = this->state_time;
+        predicted_contact.valid = true;
+    }
+    if (ball_on_surface && one_hand_pingpong_surface_velocity_lead_time_ > 0.0) {
+        predicted_contact.pos +=
+            one_hand_pingpong_surface_velocity_lead_time_ * current_ball_vel_;
+        predicted_contact.pos.z() = current_ball_pos_.z();
+    }
+    Eigen::Vector3d raw_xy_offset = predicted_contact.pos - home_pos;
+    raw_xy_offset.z() = 0.0;
+    if (!ball_on_surface &&
+        raw_xy_offset.norm() > one_hand_pingpong_prediction_capture_radius_) {
+        return;
+    }
+    Eigen::Vector3d contact_ref = home_pos;
+    contact_ref.z() = home_pos.z();
+    Eigen::Vector3d xy_offset = raw_xy_offset;
+    xy_offset = limitNorm3(xy_offset, one_hand_pingpong_max_xy_offset_);
+    contact_ref += xy_offset;
+
+    const bool stroke_allowed =
+        one_hand_pingpong_last_stroke_time_ < 0.0 ||
+        this->state_time - one_hand_pingpong_last_stroke_time_ >= one_hand_pingpong_stroke_refractory_;
+    const bool predicted_contact_soon =
+        contact_time_valid &&
+        contact_time - this->state_time <= one_hand_pingpong_stroke_lead_time_ &&
+        predicted_contact.vel.z() <= 0.0;
+
+    if (!one_hand_pingpong_stroke_active_ &&
+        stroke_allowed &&
+        (ball_near_contact || predicted_contact_soon)) {
+        one_hand_pingpong_stroke_active_ = true;
+        one_hand_pingpong_stroke_start_time_ = this->state_time;
+        one_hand_pingpong_last_stroke_time_ = this->state_time;
+    }
+
+    const double gravity_mag = 9.81;
+    const double ball_height_above_contact =
+        std::max(0.0, current_ball_pos_.z() - contact_z);
+    const double upward_speed = std::max(0.0, current_ball_vel_.z());
+    const double measured_apex_height =
+        ball_height_above_contact + upward_speed * upward_speed / (2.0 * gravity_mag);
+    const double apex_error =
+        one_hand_pingpong_target_apex_height_ - measured_apex_height;
+    const double stroke_amplitude = std::clamp(
+        one_hand_pingpong_stroke_height_ +
+            one_hand_pingpong_apex_error_stroke_gain_ * apex_error,
+        0.0,
+        one_hand_pingpong_max_stroke_height_);
+
+    double stroke_offset = 0.0;
+    if (one_hand_pingpong_stroke_active_) {
+        const double phase =
+            (this->state_time - one_hand_pingpong_stroke_start_time_) /
+            one_hand_pingpong_stroke_duration_;
+        if (phase >= 1.0) {
+            one_hand_pingpong_stroke_active_ = false;
+        } else if (phase >= 0.0) {
+            stroke_offset = stroke_amplitude * std::sin(kPi * phase);
+        }
+    }
+
+    contact_ref.z() += stroke_offset;
+    pos_ref = contact_ref;
+
+    Eigen::Vector3d ball_vel_tangent = current_ball_vel_;
+    ball_vel_tangent.z() = 0.0;
+    Eigen::Vector3d tilt_tangent =
+        -one_hand_pingpong_tilt_pos_gain_ * xy_offset -
+        one_hand_pingpong_tilt_vel_gain_ * ball_vel_tangent;
+    tilt_tangent.z() = 0.0;
+    tilt_tangent = limitNorm3(tilt_tangent, one_hand_pingpong_max_tilt_);
+    normal_ref = normalizedOr(Eigen::Vector3d::UnitZ() + tilt_tangent,
+                              Eigen::Vector3d::UnitZ());
+
+    one_hand_pingpong_contact_ref_ = contact_ref;
+    one_hand_pingpong_apex_ref_ =
+        Eigen::Vector3d(contact_ref.x(),
+                        contact_ref.y(),
+                        home_pos.z() + one_hand_pingpong_contact_clearance_ +
+                            one_hand_pingpong_target_apex_height_);
+    one_hand_pingpong_prediction_valid_ =
+        predicted_contact.valid && (contact_time_valid || ball_near_contact || ball_on_surface);
 }
 
 template <typename T>
@@ -990,6 +1244,13 @@ void FSM_PingpongTaskState<T>::applyUpperBodyWbcTorque()
         racket_balance_enabled_ ? std::max(0.0, racket_balance_com_task_scale_) : 1.0;
     const double racket_task_scale =
         racket_balance_enabled_ ? std::max(0.0, racket_balance_racket_task_scale_) : 1.0;
+    const double racket_normal_task_scale =
+        racket_balance_enabled_
+            ? std::max(0.0,
+                       racket_balance_racket_normal_task_scale_ >= 0.0
+                           ? racket_balance_racket_normal_task_scale_
+                           : racket_balance_racket_task_scale_)
+            : 1.0;
 
     Eigen::Quaterniond q_ref = robot_data_->ctrl.upper_body_quat_ref;
     if (q_ref.norm() < 1.0e-9) {
@@ -1045,7 +1306,8 @@ void FSM_PingpongTaskState<T>::applyUpperBodyWbcTorque()
         appendTask(J_right_upper, right_xddot, 1.0);
     }
 
-    if (racket_balance_enabled_ && robot_data_->fbk.right_pingpong_hit_valid) {
+    if (racket_balance_enabled_ && right_racket_task_active_ &&
+        robot_data_->fbk.right_pingpong_hit_valid) {
         const Eigen::MatrixXd J_racket_pos_upper =
             robotUpperColumns(robot_data_->fbk.right_pingpong_hit_pos_jac);
         const Eigen::Vector3d racket_pos_xddot =
@@ -1082,7 +1344,7 @@ void FSM_PingpongTaskState<T>::applyUpperBodyWbcTorque()
             std::max(0.0, racket_balance_tip_axis_weight_) * current_tip_axis.cross(tip_axis_ref);
         const Eigen::Vector3d normal_xddot =
             racket_balance_normal_kp_ * racket_ori_err - racket_balance_normal_kd_ * racket_omega;
-        appendTask(J_racket_ori_upper, normal_xddot, racket_task_scale);
+        appendTask(J_racket_ori_upper, normal_xddot, racket_normal_task_scale);
     }
 
     Eigen::MatrixXd J_used = J_task.topRows(task_row);
@@ -1191,6 +1453,11 @@ void FSM_PingpongTaskState<T>::updateVisualization()
     if (!show_ball_prediction_ || !right_racket_balance_active_) {
         viz_->remove("pingpong/predicted_ball_trajectory");
     }
+    if (!one_hand_pingpong_enabled_ || !one_hand_pingpong_prediction_valid_) {
+        viz_->remove("pingpong/juggle/contact_target");
+        viz_->remove("pingpong/juggle/apex_target");
+        viz_->remove("pingpong/juggle/contact_to_apex");
+    }
     if (!right_racket_balance_active_) {
         viz_->remove("pingpong/right_racket_ref");
         viz_->remove("pingpong/right_racket_normal_ref");
@@ -1211,6 +1478,22 @@ void FSM_PingpongTaskState<T>::updateVisualization()
                    ball_estimator_.predictHorizon(this->state_time, prediction_horizon_, prediction_dt_),
                    0.004,
                    {0.1f, 0.8f, 1.0f, 0.35f});
+    }
+    if (one_hand_pingpong_enabled_ && one_hand_pingpong_prediction_valid_) {
+        viz_->sphere("pingpong/juggle/contact_target",
+                     one_hand_pingpong_contact_ref_,
+                     0.012,
+                     {1.0f, 0.6f, 0.1f, 0.9f});
+        viz_->sphere("pingpong/juggle/apex_target",
+                     one_hand_pingpong_apex_ref_,
+                     0.014,
+                     {0.2f, 0.9f, 1.0f, 0.8f});
+        viz_->traj("pingpong/juggle/contact_to_apex",
+                   std::vector<Eigen::Vector3d>{
+                       one_hand_pingpong_contact_ref_,
+                       one_hand_pingpong_apex_ref_},
+                   0.003,
+                   {0.2f, 0.9f, 1.0f, 0.45f});
     }
 
     if (robot_data_->fbk.right_pingpong_hit_valid) {
